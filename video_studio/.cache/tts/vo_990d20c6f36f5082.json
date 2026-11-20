@@ -1,0 +1,15 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 5.161604166666667,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 5.161604166666667,
+      "text": "Set the VAT rate and a vendor keyword, and next month's statement sorts itself."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -15.1,
+  "gain_db": 0.09999999999999964
+}

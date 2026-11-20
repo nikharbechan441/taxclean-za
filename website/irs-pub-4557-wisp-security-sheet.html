@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>US CPA WISP Security Architecture Sheet (FTC GLBA &amp; IRS Pub. 4557) | TaxClean</title>
+  <meta name="description" content="1-page Written Information Security Plan (WISP) vendor data-flow & safeguards specification for US CPAs, Enrolled Agents, and CAS practices aligned with FTC GLBA Safeguards Rule and IRS Publication 4557." />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://taxcleanza.com/irs-pub-4557-wisp-security-sheet.html" />
+  <link rel="stylesheet" href="/assets/fonts/fonts.css" />
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; color: #0f172a; background: #f8fafc; line-height: 1.55; margin: 0; padding: 0; }
+    nav { background: #061326; padding: 14px 24px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    nav .wrap { max-width: 840px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    nav a { color: #34d399; font-weight: 700; text-decoration: none; font-size: 13.5px; }
+    .toolbar-btn { background: #10b981; color: #061326; border: none; border-radius: 7px; padding: 7px 14px; font-weight: 800; font-size: 12.5px; cursor: pointer; }
+    .sheet { max-width: 840px; margin: 28px auto; background: #ffffff; padding: 36px 40px; border-radius: 14px; border: 1px solid #cbd5e1; box-shadow: 0 8px 24px rgba(15,23,42,0.05); }
+    .pill { display: inline-block; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 99px; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 10px; }
+    h1 { font-size: 22px; font-weight: 800; margin: 0 0 6px; color: #061326; }
+    .meta { font-size: 12.5px; color: #475569; border-bottom: 2px solid #e2e8f0; padding-bottom: 12px; margin-bottom: 16px; }
+    h2 { font-size: 14px; font-weight: 800; color: #0f172a; margin: 16px 0 6px; text-transform: uppercase; letter-spacing: 0.03em; }
+    p, li { font-size: 13px; color: #334155; margin: 0 0 8px; }
+    ul { padding-left: 18px; margin: 0 0 10px; }
+    table { width: 100%; border-collapse: collapse; margin: 10px 0 14px; font-size: 12.5px; }
+    th, td { border: 1px solid #cbd5e1; padding: 7px 10px; text-align: left; vertical-align: top; }
+    th { background: #f1f5f9; font-weight: 700; color: #0f172a; width: 32%; }
+    @media print {
+      body { background: #ffffff; }
+      nav, .no-print { display: none !important; }
+      .sheet { margin: 0; border: none; box-shadow: none; padding: 14px 18px; max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="no-print">
+    <div class="wrap">
+      <a href="/?region=US">&larr; Back to US TaxClean Converter</a>
+      <div style="display:flex;gap:14px;align-items:center">
+        <a href="/privacy.html">Privacy Policy</a>
+        <a href="/terms.html">Terms</a>
+        <button type="button" id="printDocBtn" class="toolbar-btn">Print / Save WISP Sheet (PDF)</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="sheet">
+    <div class="pill">FTC GLBA Safeguards Rule (16 CFR Part 314) &middot; IRS Pub. 4557 / Pub. 5708</div>
+    <h1>Vendor Data Architecture &amp; WISP Compliance Sheet</h1>
+    <div class="meta">
+      <strong>Third-Party Service Provider Diligence Record for US CPAs, EAs &amp; CAS Firms</strong> &nbsp;&bull;&nbsp; Effective November 2026 &nbsp;&bull;&nbsp; Ref: <code>TC-WISP-4557-2026</code>
+    </div>
+
+    <table>
+      <tr><th>Software Vendor</th><td>TaxClean Technologies South Africa (Founder &amp; Information Officer: Nikhar Bechan)</td></tr>
+      <tr><th>Registered Street Address</th><td>133 Willow Park Ave, Marburg, Port Shepstone, KwaZulu-Natal, 4240, Republic of South Africa</td></tr>
+      <tr><th>Vendor Contact</th><td>Tel: +27 76 806 3638 &nbsp;|&nbsp; Security &amp; Support: <a href="mailto:sales@taxcleanza.com">sales@taxcleanza.com</a></td></tr>
+      <tr><th>USD Payment Processor</th><td><strong>Whop Inc.</strong> (Native USD Merchant of Record — $3 / $6 / $19 / $49 USD; PCI-DSS Level 1 card handling)</td></tr>
+    </table>
+
+    <h2>1. Local-First Browser Execution (Zero Bank Statement Persistence)</h2>
+    <ul>
+      <li><strong>No Statement File Uploads by Default:</strong> Client Chase, Bank of America, Wells Fargo, Citi, Amex, and Mercury PDFs are parsed locally in browser volatile memory (RAM) via self-hosted <code>pdf.js</code>, <code>SheetJS</code>, and <code>Tesseract.js</code> WebAssembly. Zero bytes of customer NPI (Nonpublic Personal Information) leave the CPA's workstation during digital or local-OCR extraction.</li>
+      <li><strong>Zero External CDN IP Leaks &amp; Zero Ad Trackers:</strong> All JavaScript engines, WebAssembly binaries, OCR traineddata, and UI fonts are served exclusively from first-party same-origin paths (<code>/assets/*</code>) locked by strict Content-Security-Policy (CSP) and Subresource Integrity (SRI) SHA-384 hashes.</li>
+      <li><strong>Strict Local Mode Control:</strong> Firms may enable <strong>Strict Local Mode (Disable Cloud AI)</strong> directly in the workspace to hard-disable optional Cloud AI OCR fallback and aggregate page counters.</li>
+    </ul>
+
+    <h2>2. Client-Side NPI Redaction Before Opt-In Cloud AI OCR</h2>
+    <ul>
+      <li>Optional Tier 3 Cloud AI OCR (<code>/api/ai-extract</code> over TLS 1.3) executes <strong>only</strong> upon explicit per-file user confirmation. Before dispatch, TaxClean masks SSNs/EINs, IBANs, routing/account numbers, email addresses, and statement header account blocks. TaxClean maintains zero database or KV storage of financial statement contents.</li>
+    </ul>
+
+    <h2>3. Tax Law &amp; Practice Alignment (2026 Filing Season)</h2>
+    <ul>
+      <li>Schedule C working schedules follow Tax Year 2026 rules including the <strong>$2,000 Form 1099-NEC OBBBA threshold</strong>, automatic <strong>Form 1099-K TPSO exclusion</strong> (Upwork, Fiverr, PayPal, Stripe, Square, Shopify), net merchant payout reconciliation flags, and <strong>.QBO Intuit WebConnect (FITID)</strong> duplicate protection.</li>
+    </ul>
+  </main>
+  <script src="/assets/print-helper.js"></script>
+</body>
+</html>

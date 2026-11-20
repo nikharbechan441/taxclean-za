@@ -1,0 +1,27 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 7.1481875,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 0.7925416666666667,
+      "text": "It's Sunday night."
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 1.2425416666666667,
+      "duration": 2.6160625,
+      "text": "You're retyping a bank statement into Excel."
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 4.138604166666667,
+      "duration": 3.0095833333333335,
+      "text": "One wrong digit, and the whole month doesn't balance."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -14.3,
+  "gain_db": -0.6999999999999993
+}

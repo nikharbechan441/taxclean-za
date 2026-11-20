@@ -1,0 +1,21 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 3.6689791666666665,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 1.2113333333333334,
+      "text": "Try it on your own statement."
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 1.4913333333333334,
+      "duration": 2.1776458333333335,
+      "text": "Two are free at taxcleanza.com."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -13.6,
+  "gain_db": -1.4000000000000004
+}

@@ -1,0 +1,21 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 4.55225,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 1.7144791666666668,
+      "text": "Send it by WhatsApp or email."
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 1.9944791666666666,
+      "duration": 2.5577708333333335,
+      "text": "Your client needs no app and no password."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -14.3,
+  "gain_db": -0.6999999999999993
+}

@@ -1,0 +1,21 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 5.084645833333333,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 1.6462708333333333,
+      "text": "Go to taxcleanza.com."
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 1.9262708333333334,
+      "duration": 3.158375,
+      "text": "Pick your output, like Xero or Sage Pastel."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -13.9,
+  "gain_db": -1.0999999999999996
+}

@@ -1,0 +1,15 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 2.8008333333333333,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 2.8008333333333333,
+      "text": "Every line is checked against the running balance."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -14.9,
+  "gain_db": -0.09999999999999964
+}

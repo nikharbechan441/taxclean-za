@@ -1,0 +1,21 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 7.5641875,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 1.533875,
+      "text": "TaxClean works differently."
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 1.813875,
+      "duration": 5.7503125,
+      "text": "It reads the statement inside your browser, on your own computer, so the PDF never leaves it."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -14.6,
+  "gain_db": -0.40000000000000036
+}

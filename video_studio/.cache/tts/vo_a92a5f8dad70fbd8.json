@@ -1,0 +1,21 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 5.607,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 1.5601458333333333,
+      "text": "Two free statements to start."
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 1.8401458333333334,
+      "duration": 3.7668541666666666,
+      "text": "Then a seven-day pass for one hundred rand, with no subscription."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -13.8,
+  "gain_db": -1.1999999999999993
+}

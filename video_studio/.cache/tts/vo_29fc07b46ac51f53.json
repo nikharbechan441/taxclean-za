@@ -1,0 +1,27 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 9.904375,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 4.247125,
+      "text": "Then export to Excel, Xero, Sage Pastel or QuickBooks."
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 4.697125,
+      "duration": 2.783520833333333,
+      "text": "Build your VAT201 working paper."
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 7.760645833333333,
+      "duration": 2.1437291666666667,
+      "text": "Check up to fifty payment slips at once."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -14.6,
+  "gain_db": -0.40000000000000036
+}

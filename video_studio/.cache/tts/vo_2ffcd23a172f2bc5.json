@@ -1,0 +1,21 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 4.619729166666667,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 0.9500416666666667,
+      "text": "Check the green card."
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 1.2300416666666667,
+      "duration": 3.3896875,
+      "text": "Balanced, zero rand, means no missing rows."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -14.3,
+  "gain_db": -0.6999999999999993
+}

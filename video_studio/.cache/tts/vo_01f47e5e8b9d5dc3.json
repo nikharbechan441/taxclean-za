@@ -1,0 +1,15 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 3.00025,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 3.00025,
+      "text": "Turn on GL codes if your accounting software needs them."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -13.1,
+  "gain_db": -1.9000000000000004
+}

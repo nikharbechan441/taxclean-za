@@ -1,0 +1,15 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 1.7653333333333334,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 1.7653333333333334,
+      "text": "Add a custom category once."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -15.0,
+  "gain_db": 0.0
+}

@@ -1,0 +1,15 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 2.2718125,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 2.2718125,
+      "text": "Locked PDFs and scans work too."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -13.8,
+  "gain_db": -1.1999999999999993
+}

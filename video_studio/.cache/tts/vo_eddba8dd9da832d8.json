@@ -1,0 +1,15 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 6.798979166666666,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 6.798979166666666,
+      "text": "Excel, Xero, Pastel, QuickBooks and more, with the exact column layout each one expects."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -14.4,
+  "gain_db": -0.5999999999999996
+}

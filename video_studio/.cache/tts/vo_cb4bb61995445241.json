@@ -1,0 +1,21 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 6.37225,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 4.994833333333333,
+      "text": "Build your first VAT201 summary free at taxcleanza.com."
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 5.2748333333333335,
+      "duration": 1.0974166666666667,
+      "text": "Review before you file."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -14.3,
+  "gain_db": -0.6999999999999993
+}

@@ -1,0 +1,27 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 6.3892291666666665,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 3.353854166666667,
+      "text": "TaxClean turns that PDF into a clean spreadsheet."
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 3.8038541666666665,
+      "duration": 0.7172708333333333,
+      "text": "In your browser."
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 4.801125,
+      "duration": 1.5881041666666667,
+      "text": "The statement stays on your machine."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -13.8,
+  "gain_db": -1.1999999999999993
+}

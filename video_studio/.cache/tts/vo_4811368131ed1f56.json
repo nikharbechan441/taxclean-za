@@ -1,0 +1,21 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 6.491395833333334,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 2.8008333333333333,
+      "text": "Every line is checked against the running balance."
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 3.0808333333333335,
+      "duration": 3.4105625,
+      "text": "It matches to zero rand, or it tells you where it doesn't."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -14.5,
+  "gain_db": -0.5
+}

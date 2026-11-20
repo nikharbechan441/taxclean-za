@@ -1,0 +1,21 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 6.141395833333333,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 3.1127291666666665,
+      "text": "The Practice plan is eight hundred and fifty rand a month."
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 3.392729166666667,
+      "duration": 2.748666666666667,
+      "text": "Five seats, unlimited statements, your branding."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -14.6,
+  "gain_db": -0.40000000000000036
+}

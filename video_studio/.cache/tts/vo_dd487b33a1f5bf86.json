@@ -1,0 +1,21 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 8.089375,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 1.688875,
+      "text": "Open the VAT201 tab."
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 1.968875,
+      "duration": 6.1205,
+      "text": "Output tax, input tax, zero-rated totals and net VAT are laid out like the return."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -14.2,
+  "gain_db": -0.8000000000000007
+}

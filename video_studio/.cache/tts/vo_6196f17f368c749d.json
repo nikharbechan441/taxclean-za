@@ -1,0 +1,21 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 8.48475,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 6.244166666666667,
+      "text": "Here's how to turn any bank PDF into a balanced import file for Excel, Xero or Pastel."
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 6.524166666666667,
+      "duration": 1.9605833333333333,
+      "text": "Start to finish, in about a minute."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -14.4,
+  "gain_db": -0.5999999999999996
+}

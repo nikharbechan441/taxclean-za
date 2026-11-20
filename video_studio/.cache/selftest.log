@@ -1,0 +1,6 @@
+scene 1: dur 7.83s voice=en-US-AndrewMultilingualNeural VO -15.0 LUFS  mix {'lufs': -15.0, 'true_peak': -1.5, 'lra': 1.3}  (25.9s)
+scene 2: dur 7.10s voice=en-US-AndrewMultilingualNeural VO -15.0 LUFS  mix {'lufs': -15.0, 'true_peak': -1.4, 'lra': 1.9}  (24.7s)
+scene 3: dur 7.20s voice=en-US-AndrewMultilingualNeural VO -15.0 LUFS  mix {'lufs': -14.9, 'true_peak': -1.5, 'lra': 1.7}  (59.4s)
+scene 4: dur 10.60s voice=en-US-AndrewMultilingualNeural VO -15.0 LUFS  mix {'lufs': -15.0, 'true_peak': -1.5, 'lra': 2.1}  (29.7s)
+scene 5: dur 4.07s voice=en-US-AndrewMultilingualNeural VO -15.0 LUFS  mix {'lufs': -15.1, 'true_peak': -1.5, 'lra': 1.3}  (12.8s)
+CONCAT 36.8 s {'lufs': -15.1, 'true_peak': -1.4, 'lra': 2.0}

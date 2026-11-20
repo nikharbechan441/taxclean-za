@@ -1,0 +1,15 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 3.353854166666667,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 3.353854166666667,
+      "text": "TaxClean turns that PDF into a clean spreadsheet."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -13.9,
+  "gain_db": -1.0999999999999996
+}

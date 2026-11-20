@@ -1,0 +1,21 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 6.531833333333333,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 4.230645833333333,
+      "text": "Chasing clients for bank statements, and getting a blurry photo instead?"
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 4.550645833333333,
+      "duration": 1.9811875,
+      "text": "Give them a link with your firm's name on it."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -14.8,
+  "gain_db": -0.1999999999999993
+}

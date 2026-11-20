@@ -1,0 +1,21 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 3.3729583333333335,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 1.547625,
+      "text": "Your first two statements are free."
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 1.827625,
+      "duration": 1.5453333333333332,
+      "text": "Try it at taxcleanza.com."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -14.1,
+  "gain_db": -0.9000000000000004
+}

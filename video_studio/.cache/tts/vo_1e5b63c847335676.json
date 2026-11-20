@@ -1,0 +1,21 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 3.6886041666666665,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 0.7925416666666667,
+      "text": "It's Sunday night."
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 1.0725416666666667,
+      "duration": 2.6160625,
+      "text": "You're retyping a bank statement into Excel."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -13.7,
+  "gain_db": -1.3000000000000007
+}

@@ -1,0 +1,21 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 2.5475833333333333,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 1.658625,
+      "text": "That bank statement you just uploaded."
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 1.938625,
+      "duration": 0.6089583333333334,
+      "text": "Where did it go?"
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -14.3,
+  "gain_db": -0.6999999999999993
+}

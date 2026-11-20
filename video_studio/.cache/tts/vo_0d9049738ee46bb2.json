@@ -1,0 +1,15 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 3.9068125,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 3.9068125,
+      "text": "Here's how to build it, and check your proofs of payment, in under two minutes."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -15.1,
+  "gain_db": 0.09999999999999964
+}

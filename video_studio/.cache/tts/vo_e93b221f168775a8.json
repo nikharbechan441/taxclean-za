@@ -1,0 +1,21 @@
+{
+  "lead_trim": 0.0,
+  "speech_dur": 4.621479166666667,
+  "boundaries": [
+    {
+      "type": "SentenceBoundary",
+      "offset": 0.0,
+      "duration": 2.7015625,
+      "text": "Account numbers, salaries, supplier payments."
+    },
+    {
+      "type": "SentenceBoundary",
+      "offset": 2.9815625,
+      "duration": 1.6399166666666667,
+      "text": "Sitting on a server you've never seen."
+    }
+  ],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "chain_lufs": -13.5,
+  "gain_db": -1.5
+}
