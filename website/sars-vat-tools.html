@@ -171,7 +171,7 @@
     <a href="dext-prepare-alternative-south-africa.html">vs Dext</a>
     <a href="fnb-capitec-pdf-to-sage-pastel-xero.html">FNB & Capitec to Pastel/Xero</a>
     <a href="standard-bank-absa-nedbank-pdf-to-csv-excel.html">Std Bank, ABSA & Nedbank</a>
-    <a href="/download" class="btn-primary">⬇ Direct Download (.exe)</a>
+    <a href="/" class="btn-primary">Open Browser Converter &rarr;</a>
   </div>
 </nav>
 
@@ -231,14 +231,14 @@
     <!-- Tool 4: Bookkeeper Cloud Credit & Time Savings Calculator (/free-tools) -->
     <div class="tool-card" style="border-color:#10b98160;">
       <h2>📊 Bookkeeper Time &amp; Cloud Credit Savings Calculator</h2>
-      <p class="sub">Compare annual per-page cloud OCR credit costs (AutoEntry / Dext) and manual capture hours against TaxClean flat-rate local licensing.</p>
+      <p class="sub">Compare annual per-page cloud OCR credit costs (AutoEntry / Dext) and manual capture hours against TaxClean browser plans.</p>
       <label for="calcPagesMo">Monthly PDF Bank Statement Pages Processed:</label>
       <input type="number" id="calcPagesMo" value="180" min="10" max="5000" step="10">
       <label for="calcPlanCompare">TaxClean Plan to Compare:</label>
       <select id="calcPlanCompare">
-        <option value="1199">Solo Practice (1 PC) — R 1,199 / year (or R 149/mo)</option>
-        <option value="2999" selected>Practice Pro (3 PCs) — R 2,999 / year (or R 349/mo)</option>
-        <option value="6999">Accounting Firm (10 PCs) — R 6,999 / year</option>
+        <option value="1200">7-Day Pass (50 pages / mo) — R 100 once-off (est. R 1,200 / yr)</option>
+        <option value="2988" selected>Pro Unlimited (1 User) — R 249 / mo (R 2,988 / yr)</option>
+        <option value="10200">Practice &amp; Firm (5 Seats) — R 850 / mo (R 10,200 / yr)</option>
       </select>
       <div class="result-box">
         <div class="res-row"><span>Est. Cloud Credit Cost / Yr:</span><span class="res-val" id="resCloudCost" style="color:#f87171;">R 21,384.00</span></div>
@@ -246,8 +246,8 @@
         <div class="res-row"><span>Manual Typing Hours Freed:</span><span class="res-val" id="resHoursSaved" style="color:#38bdf8;">144 hrs / yr</span></div>
       </div>
       <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
-        <a href="/?buy=solo_monthly" class="btn-primary" style="font-size:12.5px;padding:8px 12px;">⚡ Start Solo (R 149/mo)</a>
-        <a href="/?buy=pro_annual" class="btn-secondary" style="font-size:12.5px;padding:8px 12px;">💳 Order Pro (R 2,999/yr)</a>
+        <a href="/?buy=pass" class="btn-primary" style="font-size:12.5px;padding:8px 12px;">7-Day Pass (R 100)</a>
+        <a href="/?buy=solo" class="btn-secondary" style="font-size:12.5px;padding:8px 12px;">Pro Unlimited (R 249/mo)</a>
       </div>
     </div>
   </div>
@@ -255,10 +255,10 @@
   <div class="cta-banner">
     <div>
       <h3>Doing This Across a 20-Page PDF Bank Statement?</h3>
-      <p>Stop typing FNB, Capitec, Standard Bank, ABSA, and Nedbank PDFs by hand. <strong>TaxClean</strong> runs 100% offline on Windows, verifies Opening + Net = Closing balance, auto-calculates SARS 15% VAT, and exports directly to <strong>Sage Pastel, Xero, QuickBooks, and SARS VAT201 Excel Workbooks</strong>.</p>
+      <p>Stop typing FNB, Capitec, Standard Bank, ABSA, and Nedbank PDFs by hand. <strong>TaxClean</strong> runs locally in your browser by default, verifies Opening + Net = Closing balance, auto-calculates SARS 15% VAT, and exports directly to <strong>Sage Pastel, Xero, QuickBooks, and SARS VAT201 Excel Workbooks</strong>.</p>
     </div>
     <div class="cta-buttons">
-      <a href="/download" class="btn-primary" style="padding:12px 22px;font-size:15px;">⬇ Download Free Trial for Windows (.exe)</a>
+      <a href="/" class="btn-primary" style="padding:12px 22px;font-size:15px;">Convert PDF Free in Browser &rarr;</a>
       <a href="SARS_VAT201_Working_Paper_Template.xlsx" download class="btn-secondary">📥 Free SARS VAT201 Excel Template (.xlsx)</a>
     </div>
   </div>
@@ -341,7 +341,7 @@ function calcDiesel() {
 
 function calcCloudSavings() {
   const pagesMo = parseFloat(document.getElementById('calcPagesMo').value) || 0;
-  const planCost = parseFloat(document.getElementById('calcPlanCompare').value) || 2999;
+  const planCost = parseFloat(document.getElementById('calcPlanCompare').value) || 2988;
   const cloudAnnual = Math.round(pagesMo * 9.90 * 12);
   const saved = Math.max(0, cloudAnnual - planCost);
   const hoursYr = Math.round(pagesMo * 0.8);

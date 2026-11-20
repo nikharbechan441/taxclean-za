@@ -23,6 +23,103 @@ const SKU_QUOTA_LIMITS = Object.freeze({
   practice: Object.freeze({ maxStatements: null, maxPages: null })
 });
 
+// Entitlement expiry anchoring: a paid window is measured from the ORIGINAL payment, never from "now"
+// on a later re-sign-in. A long-lived grant marker (grant_<ref>) remembers each payment's original expiry
+// after the short-TTL sub_/chk_ records have expired from KV.
+const RECURRING_SKUS = new Set(["solo", "pro", "practice"]);
+const GRANT_MARKER_TTL_S = 400 * 86400;
+
+function parseGatewayTimeMs(...vals) {
+  const minMs = Date.UTC(2024, 0, 1);
+  const maxMs = Date.now() + 86400_000;
+  for (const v of vals) {
+    if (v === null || v === undefined || v === "") continue;
+    let ms = NaN;
+    if (typeof v === "number" || /^\d+(\.\d+)?$/.test(String(v))) {
+      const n = Number(v);
+      ms = n > 1e12 ? n : n * 1000;
+    } else {
+      ms = Date.parse(String(v));
+    }
+    if (Number.isFinite(ms) && ms >= minMs && ms <= maxMs) return ms;
+  }
+  return 0;
+}
+
+function grantMarkerRefs(...refs) {
+  const out = new Set();
+  for (const r of refs) {
+    const s = String(r || "").replace(/[^a-zA-Z0-9\-_]/g, "").slice(0, 80);
+    if (s.length >= 6) out.add(s.toUpperCase());
+  }
+  return [...out];
+}
+
+async function readGrantMarkerExp(kv, refs) {
+  if (!kv) return 0;
+  let best = 0;
+  for (const r of refs) {
+    try {
+      const v = Number(await kv.get(`grant_${r}`)) || 0;
+      if (v > best) best = v;
+    } catch (e) {}
+  }
+  return best;
+}
+
+// Refund / revocation markers (long-lived) — checked by sign-in, verify-checkout and verify-license.
+async function isRefRevoked(kv, refs) {
+  if (!kv || !refs || !refs.length) return false;
+  for (const r of refs) {
+    try {
+      if (await kv.get(`revoked_${r}`)) return true;
+    } catch (e) {}
+  }
+  return false;
+}
+
+async function markRefsRevoked(kv, refs, reason) {
+  if (!kv) return;
+  for (const r of refs) {
+    try {
+      await kv.put(`revoked_${r}`, String(reason || "revoked").slice(0, 40), { expirationTtl: GRANT_MARKER_TTL_S });
+    } catch (e) {}
+    // Flip any stored checkout record for this ref to revoked so recovery paths cannot re-grant it.
+    for (const key of [`chk_${r}`]) {
+      try {
+        const raw = await kv.get(key);
+        if (raw) {
+          const rec = JSON.parse(raw);
+          rec.status = "revoked";
+          await kv.put(key, JSON.stringify(rec), { expirationTtl: 86400 * 30 });
+        }
+      } catch (e) {}
+    }
+  }
+}
+
+async function writeGrantMarker(kv, refs, expMs, allowExtend = false) {
+  if (!kv || !Number.isFinite(expMs) || expMs <= 0) return;
+  for (const r of refs) {
+    try {
+      const existing = Number(await kv.get(`grant_${r}`)) || 0;
+      if (existing && (!allowExtend || existing >= expMs)) continue;
+      await kv.put(`grant_${r}`, String(Math.round(expMs)), { expirationTtl: GRANT_MARKER_TTL_S });
+    } catch (e) {}
+  }
+}
+
+async function computeEntitlementExp(kv, verified, ...refs) {
+  const sku = (verified && verified.sku) || "solo";
+  const dur = SKU_DURATION_MS[sku] || SKU_DURATION_MS.solo;
+  // Live, currently-valid recurring membership (Whop) renews legitimately each billing cycle.
+  if (verified && verified.recurringActive && RECURRING_SKUS.has(sku)) return Date.now() + dur;
+  const markerExp = await readGrantMarkerExp(kv, grantMarkerRefs(...refs, verified && verified.checkoutId, verified && verified.orderRef));
+  if (markerExp) return markerExp;
+  if (verified && verified.paidAtMs) return verified.paidAtMs + dur;
+  return Date.now() + dur;
+}
+
 const SERVER_PRICING_MATRIX = Object.freeze({
   ZA: Object.freeze({ currency: "ZAR", single: 4900, pass: 10000, solo: 24900, pro: 85000, practice: 85000 }),
   US: Object.freeze({ currency: "USD", single: 300,  pass: 600,   solo: 1900,  pro: 4900,  practice: 4900 }),
@@ -34,10 +131,12 @@ const SERVER_PRICING_MATRIX = Object.freeze({
   ES: Object.freeze({ currency: "EUR", single: 300,  pass: 600,   solo: 1800,  pro: 4500,  practice: 4500 }),
   IT: Object.freeze({ currency: "EUR", single: 300,  pass: 600,   solo: 1800,  pro: 4500,  practice: 4500 }),
   IE: Object.freeze({ currency: "EUR", single: 300,  pass: 600,   solo: 1800,  pro: 4500,  practice: 4500 }),
+  PT: Object.freeze({ currency: "EUR", single: 300,  pass: 600,   solo: 1800,  pro: 4500,  practice: 4500 }),
   CH: Object.freeze({ currency: "CHF", single: 300,  pass: 600,   solo: 1700,  pro: 4500,  practice: 4500 }),
   SE: Object.freeze({ currency: "SEK", single: 3500, pass: 6500,  solo: 19900, pro: 49900, practice: 49900 }),
   PL: Object.freeze({ currency: "PLN", single: 1400, pass: 2500,  solo: 7900,  pro: 19900, practice: 19900 }),
   NO: Object.freeze({ currency: "NOK", single: 3500, pass: 6900,  solo: 21500, pro: 52500, practice: 52500 }),
+  DK: Object.freeze({ currency: "DKK", single: 2100, pass: 4200,  solo: 13200, pro: 34000, practice: 34000 }),
   AU: Object.freeze({ currency: "AUD", single: 500,  pass: 900,   solo: 2900,  pro: 7500,  practice: 7500 }),
   NZ: Object.freeze({ currency: "NZD", single: 550,  pass: 1000,  solo: 3200,  pro: 7900,  practice: 7900 }),
   CA: Object.freeze({ currency: "CAD", single: 450,  pass: 800,   solo: 2500,  pro: 6500,  practice: 6500 }),
@@ -45,6 +144,7 @@ const SERVER_PRICING_MATRIX = Object.freeze({
   MX: Object.freeze({ currency: "MXN", single: 5900, pass: 11900, solo: 34900, pro: 89900, practice: 89900 }),
   AR: Object.freeze({ currency: "ARS", single: 290000, pass: 590000, solo: 1890000, pro: 4890000, practice: 4890000 }),
   CO: Object.freeze({ currency: "COP", single: 1300000, pass: 2500000, solo: 7900000, pro: 19900000, practice: 19900000 }),
+  CL: Object.freeze({ currency: "CLP", single: 2900, pass: 5700, solo: 18000, pro: 46500, practice: 46500 }),
   IN: Object.freeze({ currency: "INR", single: 24900, pass: 49900, solo: 159900, pro: 399900, practice: 399900 }),
   JP: Object.freeze({ currency: "JPY", single: 500,  pass: 900,   solo: 2900,   pro: 7400,   practice: 7400 }),
   SG: Object.freeze({ currency: "SGD", single: 450,  pass: 800,   solo: 2500,  pro: 6500,  practice: 6500 }),
@@ -53,7 +153,8 @@ const SERVER_PRICING_MATRIX = Object.freeze({
   MY: Object.freeze({ currency: "MYR", single: 1500, pass: 2800,  solo: 8500,  pro: 21900, practice: 21900 }),
   AE: Object.freeze({ currency: "AED", single: 1200, pass: 2200,  solo: 6900,  pro: 17900, practice: 17900 }),
   SA: Object.freeze({ currency: "SAR", single: 1200, pass: 2300,  solo: 7100,  pro: 18500, practice: 18500 }),
-  NG: Object.freeze({ currency: "NGN", single: 490000, pass: 950000, solo: 2950000, pro: 7500000, practice: 7500000 })
+  NG: Object.freeze({ currency: "NGN", single: 490000, pass: 950000, solo: 2950000, pro: 7500000, practice: 7500000 }),
+  KE: Object.freeze({ currency: "KES", single: 39000, pass: 78000, solo: 245000, pro: 632000, practice: 632000 })
 });
 
 function normalizeRegionCode(raw) {
@@ -176,7 +277,7 @@ const DIRECT_TOP30_MAP = Object.freeze({
   BR: "BR",
   MX: "MX", GT: "MX", CR: "MX", PA: "MX", DO: "MX",
   AR: "AR", UY: "AR", PY: "AR",
-  CO: "CO", CL: "CO", PE: "CO", EC: "CO",
+  CO: "CO", CL: "CL", PE: "CO", EC: "CO",
   GB: "GB", UK: "GB",
   DE: "DE", AT: "DE", LI: "DE",
   FR: "FR", MC: "FR", BE: "FR", LU: "FR",
@@ -186,8 +287,8 @@ const DIRECT_TOP30_MAP = Object.freeze({
   CH: "CH",
   SE: "SE", FI: "SE",
   PL: "PL", CZ: "PL", HU: "PL", RO: "PL",
-  NO: "NO", DK: "NO", IS: "NO",
-  IE: "IE", PT: "IE",
+  NO: "NO", DK: "DK", IS: "NO",
+  IE: "IE", PT: "PT",
   AU: "AU",
   NZ: "NZ",
   IN: "IN", LK: "IN", BD: "IN", NP: "IN",
@@ -198,7 +299,7 @@ const DIRECT_TOP30_MAP = Object.freeze({
   MY: "MY", ID: "MY", PH: "MY", TH: "MY", VN: "MY",
   AE: "AE", QA: "AE", KW: "AE", BH: "AE", OM: "AE",
   SA: "SA", EG: "SA", JO: "SA",
-  NG: "NG", KE: "NG", GH: "NG", TZ: "NG", UG: "NG"
+  NG: "NG", KE: "KE", GH: "NG", TZ: "NG", UG: "NG"
 });
 
 function resolveGeoProfile(request) {
@@ -288,22 +389,26 @@ const EDGE_SSR_EXTRA = [
   ["CH", "en", "🇨🇭 CH · CHF (ESTV MWST)", "Switzerland Bank Statement PDFs", "Reconciled Excel, bexio, Abacus & Banana", "UBS Switzerland · PostFinance · Raiffeisen Schweiz · Zürcher Kantonalbank", "CHF", "8.1% MWST / TVA"],
   ["SE", "en", "🇸🇪 SE · SEK (Moms 25%)", "Sweden Bank Statement PDFs", "Reconciled Excel, Fortnox, Visma eEkonomi & Bokio", "Swedbank · Handelsbanken · SEB Företag · Nordea Sverige · Länsförsäkringar", "SEK", "25% Ingående Moms"],
   ["PL", "en", "🇵🇱 PL · PLN (JPK_V7M)", "Poland Bank Statement PDFs", "Reconciled Excel, Comarch Optima & Symfonia", "PKO Bank Polski · Bank Pekao SA · mBank Firmowy · ING Bank Śląski", "PLN", "23% VAT"],
-  ["NO", "en", "🇳🇴 NO · NOK (MVA 25%)", "Norway & Denmark Bank PDFs", "Reconciled Excel, Tripletex, Fiken & e-conomic", "DNB Bedrift · Nordea Norge · SpareBank 1 · Handelsbanken Norge · Danske Bank", "NOK", "25% Inngående MVA"],
-  ["IE", "en-IE", "🇮🇪 IE/PT · EUR (ROS VAT3)", "Ireland & Portugal Bank PDFs", "Reconciled Excel, Xero, Surf Accounts & Sage 50", "Allied Irish Banks (AIB) · Bank of Ireland · PTSB · Revolut Business · Millennium BCP", "EUR", "23% Irish VAT / IVA"],
+  ["NO", "en", "🇳🇴 NO · NOK (MVA 25%)", "Norway Bank Statement PDFs", "Reconciled Excel, Tripletex, Fiken & PowerOffice", "DNB Bedrift · Nordea Norge · SpareBank 1 · Handelsbanken Norge · Danske Bank Norge", "NOK", "25% Inngående MVA"],
+  ["DK", "en", "🇩🇰 DK · DKK (Moms 25%)", "Denmark Bank Statement PDFs", "Reconciled Excel, e-conomic, Dinero & Billy", "Danske Bank Erhverv · Nordea Danmark · Jyske Bank · Nykredit Bank · Sydbank", "DKK", "25% Dansk Moms"],
+  ["IE", "en-IE", "🇮🇪 IE · EUR (ROS VAT3)", "Ireland Bank Statement PDFs", "Reconciled Excel, Xero, Surf Accounts & Sage 50", "Allied Irish Banks (AIB) · Bank of Ireland · PTSB · Revolut Business IE", "EUR", "23% Irish VAT"],
+  ["PT", "en", "🇵🇹 PT · EUR (AT IVA)", "Portugal Bank Statement PDFs", "Reconciled Excel, PHC, Primavera, Moloni & TOConline", "Millennium BCP · Caixa Geral de Depósitos · Novo Banco · Banco BPI · Santander Totta", "EUR", "23% IVA (AT)"],
   ["NZ", "en-NZ", "🇳🇿 NZ · NZD (IRD GST)", "New Zealand Bank PDFs", "Reconciled Excel, Xero NZ, MYOB & Hnry", "ANZ New Zealand · ASB Bank · BNZ · Westpac NZ · Kiwibank", "NZD", "15% NZ GST"],
   ["IN", "en-IN", "🇮🇳 IN · INR (GST / Tally)", "India Bank Statement PDFs", "Reconciled Excel, TallyPrime & Zoho Books", "HDFC Bank · ICICI Bank · SBI · Axis Bank · Kotak Mahindra Bank", "INR", "18% GST"],
   ["JP", "en", "🇯🇵 JP · JPY (NTA / freee)", "Japan Bank Statement PDFs", "Reconciled Excel, freee, MoneyForward & Yayoi", "MUFG · SMBC · Mizuho · Japan Post · Resona Bank", "JPY", "10% Consumption Tax"],
   ["SG", "en-SG", "🇸🇬 SG · SGD (IRAS GST)", "Singapore Bank Statement PDFs", "Reconciled Excel, Xero SG, QuickBooks & Financio", "DBS Business · OCBC Velocity · UOB Infinity · Standard Chartered SG", "SGD", "9% IRAS GST"],
   ["HK", "en", "🇭🇰 HK · HKD (IRD Tax)", "Hong Kong Bank Statement PDFs", "Reconciled Excel, Xero HK, QuickBooks HK & MYOB", "HSBC Hong Kong · Hang Seng · Bank of China HK · Standard Chartered HK", "HKD", "Sec 16 IRO Deductible"],
   ["KR", "en", "🇰🇷 KR · KRW (NTS VAT)", "South Korea Bank PDFs", "Reconciled Excel, Douzone & SAP", "KB Kookmin · Shinhan · Woori · Hana Bank · NH Bank", "KRW", "10% Korean VAT"],
-  ["MY", "en", "🇲🇾 MY/SEA · MYR (SST)", "Malaysia & SE Asia Bank PDFs", "Reconciled Excel, SQL Account, AutoCount & Xero", "Maybank2u Biz · CIMB BizChannel · Public Bank · RHB Reflex", "MYR", "8% SST"],
-  ["BR", "en", "🇧🇷 BR · BRL (Receita / PIX)", "Brazil Bank Statement PDFs", "Reconciled Excel, ContaAzul, Omie & TOTVS", "Itaú Unibanco · Bradesco · Nubank Empresas · Banco do Brasil · Santander Brasil", "BRL", "18% ICMS/PIS/COFINS"],
+  ["MY", "en", "🇲🇾 MY · MYR (SST)", "Malaysia Bank Statement PDFs", "Reconciled Excel, SQL Account, AutoCount & Xero", "Maybank2u Biz · CIMB BizChannel · Public Bank · RHB Reflex", "MYR", "8% SST (Output)"],
+  ["BR", "en", "🇧🇷 BR · BRL (Receita / PIX)", "Brazil Bank Statement PDFs", "Reconciled Excel, ContaAzul, Omie & TOTVS", "Itaú Unibanco · Bradesco · Nubank Empresas · Banco do Brasil · Santander Brasil", "BRL", "Operacional (NF-e / NFS-e)"],
   ["MX", "en", "🇲🇽 MX · MXN (SAT IVA)", "Mexico Bank Statement PDFs", "Reconciled Excel, CONTPAQi, Aspel & QuickBooks", "BBVA México · Banorte · Santander México · Citibanamex · HSBC México", "MXN", "16% SAT IVA"],
-  ["AR", "en", "🇦🇷 AR · ARS (AFIP IVA)", "Argentina Bank Statement PDFs", "Reconciled Excel, Tango Gestión, Colppy & Xero", "Banco Galicia · Santander Argentina · BBVA Argentina · Banco Macro", "ARS", "21% AFIP IVA"],
-  ["CO", "en", "🇨🇴 CO/CL · COP (DIAN IVA)", "Colombia & Chile Bank PDFs", "Reconciled Excel, Siigo, Alegra & SAP", "Bancolombia · Davivienda · Banco de Bogotá · Banco de Chile", "COP", "19% DIAN IVA"],
+  ["AR", "en", "🇦🇷 AR · ARS (ARCA IVA)", "Argentina Bank Statement PDFs", "Reconciled Excel, Tango Gestión, Colppy & Xero", "Banco Galicia · Santander Argentina · BBVA Argentina · Banco Macro", "ARS", "21% ARCA IVA"],
+  ["CO", "en", "🇨🇴 CO · COP (DIAN IVA)", "Colombia Bank Statement PDFs", "Reconciled Excel, Siigo, Alegra & World Office", "Bancolombia · Davivienda · Banco de Bogotá · BBVA Colombia", "COP", "19% DIAN IVA"],
+  ["CL", "en", "🇨🇱 CL · CLP (SII IVA)", "Chile Bank Statement PDFs", "Reconciled Excel, Defontana, Nubox & SAP", "Banco de Chile · BancoEstado · Santander Chile · BCI", "CLP", "19% SII IVA"],
   ["AE", "en", "🇦🇪 UAE · AED (FTA VAT)", "UAE Bank Statement PDFs", "Reconciled Excel, Zoho Books UAE, TallyPrime & Xero", "Emirates NBD · First Abu Dhabi Bank · ADCB Corporate · Dubai Islamic Bank", "AED", "5% FTA UAE VAT"],
   ["SA", "en", "🇸🇦 KSA · SAR (ZATCA VAT)", "Saudi Arabia Bank PDFs", "Reconciled Excel, Qoyod, Daftra & Zoho Books KSA", "Al Rajhi Bank · SNB AlAhli · Riyad Bank · Saudi Awwal Bank", "SAR", "15% ZATCA VAT"],
-  ["NG", "en", "🇳🇬 NG/KE · NGN (FIRS VAT)", "Nigeria & Kenya Bank PDFs", "Reconciled Excel, Zoho Books, TallyPrime & Xero", "GTCO · Zenith Bank · Access Bank · UBA · FirstBank · Equity Bank", "NGN", "7.5% FIRS / 16% KRA VAT"]
+  ["NG", "en", "🇳🇬 NG · NGN (NRS VAT)", "Nigeria Bank Statement PDFs", "Reconciled Excel, Zoho Books, TallyPrime & Xero", "GTCO · Zenith Bank · Access Bank · UBA · FirstBank", "NGN", "7.5% NRS / FIRS VAT"],
+  ["KE", "en", "🇰🇪 KE · KES (KRA VAT)", "Kenya Bank Statement PDFs", "Reconciled Excel, Zoho Books, QuickBooks & Xero", "Equity Bank Kenya · KCB Bank · Co-operative Bank · NCBA · M-Pesa Business", "KES", "16% KRA VAT"]
 ];
 
 const EDGE_SSR_ALL_PROFILES = (() => {
@@ -349,12 +454,12 @@ function resolveHomepageSsrRegion(request, url) {
 }
 
 const SSR_CURRENCY_SYMBOLS = Object.freeze({
-  ZAR: "R ", USD: "$", GBP: "£", EUR: "€", CHF: "CHF ", SEK: "kr ", PLN: "zł ", NOK: "kr ",
-  AUD: "A$", NZD: "NZ$", CAD: "C$", BRL: "R$", MXN: "MX$", ARS: "AR$", COP: "COP ", INR: "₹",
-  JPY: "¥", SGD: "S$", HKD: "HK$", KRW: "₩", MYR: "RM ", AED: "AED ", SAR: "SAR ", NGN: "₦"
+  ZAR: "R ", USD: "$", GBP: "£", EUR: "€", CHF: "CHF ", SEK: "kr ", PLN: "zł ", NOK: "kr ", DKK: "kr ",
+  AUD: "A$", NZD: "NZ$", CAD: "C$", BRL: "R$", MXN: "MX$", ARS: "AR$", COP: "COP ", CLP: "CLP ", INR: "₹",
+  JPY: "¥", SGD: "S$", HKD: "HK$", KRW: "₩", MYR: "RM ", AED: "AED ", SAR: "SAR ", NGN: "₦", KES: "KSh "
 });
 
-const SSR_ZERO_DECIMALS = new Set(["JPY", "KRW", "COP", "ARS"]);
+const SSR_ZERO_DECIMALS = new Set(["JPY", "KRW", "COP", "ARS", "CLP"]);
 
 function formatSsrMoney(regionCode, minorUnits, trimWhole) {
   const pricing = SERVER_PRICING_MATRIX[regionCode] || SERVER_PRICING_MATRIX.ZA;
@@ -375,21 +480,21 @@ function getSsrRegionDetail(regionCode) {
   const zeroAmt = SSR_ZERO_DECIMALS.has(pricing.currency) ? `${sym}0` : `${sym}0.00`;
   const isZa = regionCode === "ZA";
   const presets = {
-    ZA: { law: "POPIA & GDPR Compliant", vatChip: "SARS VAT201", erpFmt: "pastel", erpLabel: "Sage Pastel", wsVat: "SARS VAT201 Summary", sumVat: "Estimated Potential Input VAT (Requires Valid Sec 20 Tax Invoice)", taxIdLabel: "Customer VAT Number" },
-    US: { law: "FTC GLBA & CCPA Compliant", vatChip: "IRS Schedule C", erpFmt: "qbo_webconnect", erpLabel: "QuickBooks .QBO", wsVat: "IRS Schedule C & 1099", sumVat: "Est. Schedule C Tax Deductions", taxIdLabel: "Customer EIN / Tax ID (Optional)" },
-    GB: { law: "UK GDPR & DPA 2018 Compliant", vatChip: "HMRC MTD VAT", erpFmt: "freeagent", erpLabel: "FreeAgent UK", wsVat: "HMRC MTD VAT Return", sumVat: "Claimable 20% HMRC Input VAT", taxIdLabel: "Customer UK VAT / UTR" },
-    AU: { law: "Australian Privacy Act (APP)", vatChip: "ATO BAS GST", erpFmt: "myob", erpLabel: "MYOB AU", wsVat: "ATO BAS GST Summary", sumVat: "Claimable 10% ATO Input GST", taxIdLabel: "Customer ABN / Tax ID" },
-    CA: { law: "PIPEDA Privacy Compliant", vatChip: "CRA GST/HST", erpFmt: "qbo_webconnect", erpLabel: "QuickBooks .QBO", wsVat: "CRA GST/HST ITC Summary", sumVat: "Claimable CRA GST/HST ITCs", taxIdLabel: "Customer BN / GST Number" },
-    DE: { law: "DSGVO / EU GDPR Compliant", vatChip: "DATEV / USt", erpFmt: "datev", erpLabel: "DATEV SKR03", wsVat: "USt-Voranmeldung 19%", sumVat: "Vorsteuer (19% Input VAT)", taxIdLabel: "USt-IdNr. / Tax ID" },
-    NL: { law: "EU AVG / GDPR Compliant", vatChip: "BTW 21%", erpFmt: "exact", erpLabel: "Exact Online", wsVat: "BTW Aangifte (21%)", sumVat: "BTW Voorbelasting (21%)", taxIdLabel: "BTW-nummer / VAT ID" }
+    ZA: { law: "POPIA & GDPR Local-First Design", vatChip: "SARS VAT201", erpFmt: "pastel", erpLabel: "Sage Pastel", wsVat: "SARS VAT201 Summary", sumVat: "Estimated Potential Input VAT (Requires Valid Sec 20 Tax Invoice)", taxIdLabel: "Customer VAT Number" },
+    US: { law: "FTC GLBA & CCPA Local-First Design", vatChip: "IRS Schedule C", erpFmt: "qbo_webconnect", erpLabel: "QuickBooks .QBO", wsVat: "IRS Schedule C & 1099", sumVat: "Est. Potentially Deductible (Business Use)", taxIdLabel: "Customer EIN / Tax ID (Optional)" },
+    GB: { law: "UK GDPR & DPA 2018 Local-First Design", vatChip: "HMRC MTD VAT", erpFmt: "freeagent", erpLabel: "FreeAgent UK", wsVat: "HMRC MTD VAT Return", sumVat: "Est. Potential 20% Input VAT (Verify Tax Invoice)", taxIdLabel: "Customer UK VAT / UTR" },
+    AU: { law: "Australian Privacy Act Local-First Design", vatChip: "ATO BAS GST", erpFmt: "myob", erpLabel: "MYOB AU", wsVat: "ATO BAS GST Summary", sumVat: "Est. Potential 10% GST Credits (Verify Tax Invoice)", taxIdLabel: "Customer ABN / Tax ID" },
+    CA: { law: "PIPEDA & Law 25 Local-First Design", vatChip: "CRA GST/HST", erpFmt: "qbo_webconnect", erpLabel: "QuickBooks .QBO", wsVat: "CRA GST/HST Return (GST34)", sumVat: "Est. Potential ITCs (Verify RT0001 Invoice)", taxIdLabel: "Customer BN / GST Number" },
+    DE: { law: "DSGVO / EU GDPR Local-First Design", vatChip: "DATEV / USt", erpFmt: "datev", erpLabel: "DATEV SKR03", wsVat: "UStVA & Vorsteuer (19% / 7%)", sumVat: "Geschätzte Vorsteuer (Beleg prüfen)", taxIdLabel: "USt-IdNr. / Tax ID" },
+    NL: { law: "EU AVG / GDPR Local-First Design", vatChip: "BTW-Aangifte", erpFmt: "exact", erpLabel: "Exact Online", wsVat: "Belastingdienst BTW-Overzicht (21% / 9%)", sumVat: "Geschätzte / Geschatte Voorbelasting (BTW)", taxIdLabel: "BTW-nummer / VAT ID" }
   };
   const d = presets[regionCode] || {
-    law: "EU GDPR & Local Privacy Compliant",
+    law: "GDPR & Local Privacy-by-Design",
     vatChip: "Tax Schedule",
     erpFmt: "xero",
     erpLabel: "Xero CSV",
     wsVat: "Tax Return Summary",
-    sumVat: "Estimated Claimable Input Tax",
+    sumVat: "Estimated Potential Input Tax (Verify Tax Invoice)",
     taxIdLabel: "Customer Tax / VAT ID (Optional)"
   };
   const singleLong = `${formatSsrMoney(regionCode, pricing.single, false)} once-off`;
@@ -675,7 +780,7 @@ function applySecurityHeaders(response, request) {
       const frameAncestors = isEmbed ? "frame-ancestors *" : "frame-ancestors 'none'";
       headers.set(
         "Content-Security-Policy",
-        `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-Jmor9+aBAwTwt7bYrEtRgKZ7YPWpGYpN2/xnuwByRqY=' 'sha256-KfTgNWLEeUJi8ZDy2x1LsjCSk83Q+3dmHU9p/F/MIms=' 'sha256-km9qRzdToKo9YSRupCVKdkYqNlqvyzlfH/vSaQ290n0='; worker-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' blob:; frame-src 'self'; connect-src 'self' https://taxcleanza.com data: blob: https://payments.yoco.com; ${frameAncestors}; base-uri 'self'; form-action 'self' https://whop.com mailto:; object-src 'none'; upgrade-insecure-requests`
+        `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-2FDoTk88r4Y89nh7cPhNSFvPW4yfGZVqt3NhL4fBCGw=' 'sha256-KfTgNWLEeUJi8ZDy2x1LsjCSk83Q+3dmHU9p/F/MIms=' 'sha256-lIq4zZAE+d8pfX8hXg5nbTAh+345aLJO2d1hqPkFp5w=' ; worker-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' blob:; frame-src 'self'; connect-src 'self' https://taxcleanza.com data: blob: https://payments.yoco.com; ${frameAncestors}; base-uri 'self'; form-action 'self' https://whop.com mailto:; object-src 'none'; upgrade-insecure-requests`
       );
     }
   }
@@ -818,63 +923,6 @@ function scheduleStatWrite(ctx, promise) {
   }
 }
 
-async function serveR2ObjectWithRange(bucket, key, filename, contentType, request) {
-  if (!bucket) return null;
-  try {
-    if (request.method === "HEAD") {
-      const headObj = await bucket.head(key);
-      if (!headObj) return null;
-      const headers = new Headers();
-      headObj.writeHttpMetadata(headers);
-      headers.set("etag", headObj.httpEtag);
-      headers.set("Accept-Ranges", "bytes");
-      headers.set("Content-Length", String(headObj.size));
-      headers.set("Content-Disposition", `attachment; filename="${filename}"`);
-      headers.set("Content-Type", contentType);
-      return applySecurityHeaders(new Response(null, { status: 200, headers }), request);
-    }
-    const rangeHdr = request.headers.get("Range") || "";
-    const m = rangeHdr.match(/^bytes=(\d+)-(\d*)$/i);
-    if (m) {
-      const headObj = await bucket.head(key);
-      if (!headObj) return null;
-      const totalSize = headObj.size;
-      const start = parseInt(m[1], 10);
-      const end = m[2] ? Math.min(totalSize - 1, parseInt(m[2], 10)) : (totalSize - 1);
-      if (start >= totalSize || start > end) {
-        return applySecurityHeaders(new Response(null, {
-          status: 416,
-          headers: { "Content-Range": `bytes */${totalSize}` }
-        }), request);
-      }
-      const length = end - start + 1;
-      const obj = await bucket.get(key, { range: { offset: start, length } });
-      if (!obj) return null;
-      const headers = new Headers();
-      obj.writeHttpMetadata(headers);
-      headers.set("etag", obj.httpEtag);
-      headers.set("Accept-Ranges", "bytes");
-      headers.set("Content-Range", `bytes ${start}-${end}/${totalSize}`);
-      headers.set("Content-Length", String(length));
-      headers.set("Content-Disposition", `attachment; filename="${filename}"`);
-      headers.set("Content-Type", contentType);
-      return applySecurityHeaders(new Response(obj.body, { status: 206, headers }), request);
-    }
-    const obj = await bucket.get(key);
-    if (!obj) return null;
-    const headers = new Headers();
-    obj.writeHttpMetadata(headers);
-    headers.set("etag", obj.httpEtag);
-    headers.set("Accept-Ranges", "bytes");
-    headers.set("Content-Length", String(obj.size));
-    headers.set("Content-Disposition", `attachment; filename="${filename}"`);
-    headers.set("Content-Type", contentType);
-    return applySecurityHeaders(new Response(obj.body, { status: 200, headers }), request);
-  } catch (e) {
-    return null;
-  }
-}
-
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -908,100 +956,16 @@ export default {
       }), request);
     }
 
-    // Direct Windows Installer Download (.exe from Cloudflare R2)
+    // Legacy desktop download routes redirect straight to the live browser web app
     if (
       url.pathname === "/download" ||
-      url.pathname === "/download/" ||
-      url.pathname === "/download/installer" ||
-      url.pathname === "/download/TaxCleanInstaller.exe" ||
-      url.pathname === "/TaxCleanInstaller.exe"
-    ) {
-      if (env.WEBHOOK_IDEMPOTENCY_KV) {
-        scheduleStatWrite(ctx, Promise.all([
-          recordStat(env.WEBHOOK_IDEMPOTENCY_KV, "stat:dl:total"),
-          recordStat(env.WEBHOOK_IDEMPOTENCY_KV, "stat:dl:win_exe")
-        ]));
-      }
-      const r2WinResp = await serveR2ObjectWithRange(env.DOWNLOAD_BUCKET, "TaxCleanInstaller.exe", "TaxCleanInstaller.exe", "application/octet-stream", request);
-      if (r2WinResp) return r2WinResp;
-      const r2Resp = await fetch("https://pub-3dc239264a6345a582c4a34cfdd96b0f.r2.dev/TaxCleanInstaller.exe", {
-        headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) TaxCleanDirectDownload/1.0" }
-      });
-      if (!r2Resp.ok) return applySecurityHeaders(new Response("Download temporarily unavailable", { status: 502 }), request);
-      const headers = new Headers(r2Resp.headers);
-      headers.set("Content-Disposition", 'attachment; filename="TaxCleanInstaller.exe"');
-      headers.set("Content-Type", "application/octet-stream");
-      return applySecurityHeaders(new Response(r2Resp.body, { status: 200, headers }), request);
-    }
-
-    // Direct Windows Portable Standalone Download (.zip from Cloudflare R2)
-    if (
-      url.pathname === "/download/portable" ||
-      url.pathname === "/download/zip" ||
-      url.pathname === "/download/TaxCleanZA-Windows.zip" ||
-      url.pathname === "/TaxCleanZA-Windows.zip"
-    ) {
-      if (env.WEBHOOK_IDEMPOTENCY_KV) {
-        scheduleStatWrite(ctx, Promise.all([
-          recordStat(env.WEBHOOK_IDEMPOTENCY_KV, "stat:dl:total"),
-          recordStat(env.WEBHOOK_IDEMPOTENCY_KV, "stat:dl:win_zip")
-        ]));
-      }
-      const r2ZipResp = await serveR2ObjectWithRange(env.DOWNLOAD_BUCKET, "TaxCleanZA-Windows.zip", "TaxCleanZA-Windows.zip", "application/zip", request);
-      if (r2ZipResp) return r2ZipResp;
-      const r2Resp = await fetch("https://pub-3dc239264a6345a582c4a34cfdd96b0f.r2.dev/TaxCleanZA-Windows.zip", {
-        headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) TaxCleanDirectDownload/1.0" }
-      });
-      if (!r2Resp.ok) return applySecurityHeaders(new Response("Download temporarily unavailable", { status: 502 }), request);
-      const headers = new Headers(r2Resp.headers);
-      headers.set("Content-Disposition", 'attachment; filename="TaxCleanZA-Windows.zip"');
-      headers.set("Content-Type", "application/zip");
-      return applySecurityHeaders(new Response(r2Resp.body, { status: 200, headers }), request);
-    }
-
-    // Direct macOS Download (.dmg or .zip from Cloudflare R2)
-    if (
-      url.pathname === "/download/mac" ||
-      url.pathname === "/download/macos" ||
-      url.pathname === "/download/dmg" ||
-      url.pathname === "/download/TaxCleanZA-Mac.dmg" ||
-      url.pathname === "/download/TaxCleanZA-macOS.zip" ||
+      url.pathname.startsWith("/download/") ||
+      url.pathname === "/TaxCleanInstaller.exe" ||
+      url.pathname === "/TaxCleanZA-Windows.zip" ||
       url.pathname === "/TaxCleanZA-Mac.dmg" ||
       url.pathname === "/TaxCleanZA-macOS.zip"
     ) {
-      if (env.WEBHOOK_IDEMPOTENCY_KV) {
-        scheduleStatWrite(ctx, Promise.all([
-          recordStat(env.WEBHOOK_IDEMPOTENCY_KV, "stat:dl:total"),
-          recordStat(env.WEBHOOK_IDEMPOTENCY_KV, "stat:dl:mac_all")
-        ]));
-      }
-      if (env.DOWNLOAD_BUCKET) {
-        try {
-          const obj = await env.DOWNLOAD_BUCKET.get("TaxCleanZA-Mac.dmg") || await env.DOWNLOAD_BUCKET.get("TaxCleanZA-macOS.zip");
-          if (obj) {
-            const isDmg = obj.key.endsWith(".dmg");
-            const headers = new Headers();
-            obj.writeHttpMetadata(headers);
-            headers.set("etag", obj.httpEtag);
-            headers.set("Content-Disposition", `attachment; filename="${obj.key}"`);
-            headers.set("Content-Type", isDmg ? "application/x-apple-diskimage" : "application/zip");
-            return applySecurityHeaders(new Response(obj.body, { headers }), request);
-          }
-        } catch (e) {}
-      }
-      for (const fname of ["TaxCleanZA-Mac.dmg", "TaxCleanZA-macOS.zip"]) {
-        const r2Resp = await fetch(`https://pub-3dc239264a6345a582c4a34cfdd96b0f.r2.dev/${fname}`, {
-          headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) TaxCleanDirectDownload/1.0" }
-        });
-        if (r2Resp.status === 200) {
-          const isDmg = fname.endsWith(".dmg");
-          const headers = new Headers(r2Resp.headers);
-          headers.set("Content-Disposition", `attachment; filename="${fname}"`);
-          headers.set("Content-Type", isDmg ? "application/x-apple-diskimage" : "application/zip");
-          return applySecurityHeaders(new Response(r2Resp.body, { status: 200, headers }), request);
-        }
-      }
-      return applySecurityHeaders(Response.redirect("https://taxcleanza.com/#download", 302), request);
+      return applySecurityHeaders(Response.redirect("https://taxcleanza.com/", 301), request);
     }
 
     // RFC 9116 security.txt
@@ -1034,17 +998,16 @@ return applySecurityHeaders(new Response(
         latest_version: "2.7.0.0",
         release_date: "2026-10-28",
         min_supported_version: "2.0.0.0",
-        download_url: "https://taxcleanza.com/download",
-        portable_url: "https://taxcleanza.com/download/portable",
-        mac_url: "https://taxcleanza.com/download/mac",
+        web_app_url: "https://taxcleanza.com/",
+        download_url: "https://taxcleanza.com/",
         installer_sha256: "2b6b4c954f50ccbd33a41390e75ce9a12cc08e9c9198abf7ed68d51b09fc12e2",
         changelog: [
           "Obsidian Dark Mode high-contrast accounting cockpit",
-          "Local Browser & Desktop parsing with explicit opt-in AI OCR fallback",
+          "Local in-browser parsing with explicit opt-in Cloud AI OCR fallback",
           "Real-time customizable columns and cent-zero mathematical balancing engine",
           "Live SARS VAT201 working paper calculation and multi-statement batching"
         ],
-        headline: "TaxClean ZA v2.7 Pro: Local-First Accounting & Reconciliation Engine",
+        headline: "TaxClean v3.0 Web: 100% Browser-Native Accounting & Tax Engine (34 Jurisdictions)",
         mandatory: false
       };
       return applySecurityHeaders(new Response(JSON.stringify(versionPayload, null, 2), {
@@ -1262,11 +1225,13 @@ return applySecurityHeaders(new Response(
       }
     }
 
-    async function persistCompletedSubscription(completedRecord, env, expTime) {
+    async function persistCompletedSubscription(completedRecord, env, expTime, opts) {
       if (!completedRecord) return;
+      if (env.WEBHOOK_IDEMPOTENCY_KV && await isRefRevoked(env.WEBHOOK_IDEMPOTENCY_KV, grantMarkerRefs(completedRecord.orderRef, completedRecord.checkoutId))) return;
       if (completedRecord.orderRef) rememberCheckoutMem(completedRecord.orderRef, completedRecord);
       if (completedRecord.email) rememberSubMem(completedRecord.email, completedRecord);
       if (!env.WEBHOOK_IDEMPOTENCY_KV) return;
+      await writeGrantMarker(env.WEBHOOK_IDEMPOTENCY_KV, grantMarkerRefs(completedRecord.orderRef, completedRecord.checkoutId), expTime, Boolean(opts && opts.allowExtend));
       const remainingTtlSeconds = Math.max(60, Math.ceil((expTime - Date.now()) / 1000));
       if (completedRecord.orderRef) {
         try {
@@ -1320,7 +1285,11 @@ return applySecurityHeaders(new Response(
         email: String((storedOrder && storedOrder.email) || meta.email || "").trim().toLowerCase(),
         company: String((storedOrder && storedOrder.company) || meta.company || "").replace(/[<>]/g, "").trim(),
         sku,
-        amountInCents: Number(yocoData.amount)
+        amountInCents: Number(yocoData.amount),
+        paidAtMs: parseGatewayTimeMs(
+          yocoData.paymentDate, yocoData.completedDate, yocoData.updatedDate, yocoData.createdDate,
+          yocoData.created_at, yocoData.createdAt, storedOrder && storedOrder.paidAt, storedOrder && storedOrder.createdAt
+        )
       };
     }
 
@@ -1383,7 +1352,9 @@ return applySecurityHeaders(new Response(
         if (!p || p.refunded_at) continue;
         const pStatus = String(p.status || "").toLowerCase();
         const pSub = String(p.substatus || "").toLowerCase();
-        const isPaid = pStatus === "paid" || pStatus === "succeeded" || pSub === "succeeded" || Boolean(p.paid_at);
+        // Refunded / disputed / charged-back payments never grant access.
+        if (Number(p.refunded_amount) > 0 || /refund|dispute|chargeback|void|fail/.test(pSub) || /refund|fail|void/.test(pStatus)) continue;
+        const isPaid = pStatus === "paid" || pStatus === "succeeded" || pSub === "succeeded";
         if (!isPaid) continue;
         const pMeta = p.metadata || {};
         const pEmail = extractWhopEmail(p);
@@ -1392,10 +1363,12 @@ return applySecurityHeaders(new Response(
           (suppliedRef && (p.id === suppliedRef || pMeta.orderRef === suppliedRef));
         const emailAndPlanMatch = targetEmail && pEmail === targetEmail && (
           !opts.planId || (p.plan && p.plan.id === opts.planId) || p.plan_id === opts.planId || p.variant_id === opts.planId
-        );
-        if (refMatch || emailAndPlanMatch) {
+        ) && (!opts.notBeforeMs || parseGatewayTimeMs(p.paid_at, p.created_at) >= opts.notBeforeMs);
+        if (refMatch || (opts.allowEmailFallback === true && emailAndPlanMatch)) {
           if (targetEmail && pEmail && targetEmail !== pEmail && !pMeta.orderRef) continue;
-          const resolvedSku = String(opts.sku || pMeta.plan || resolveWhopSkuFromPlanId((p.plan && p.plan.id) || p.plan_id || p.variant_id) || "solo").toLowerCase();
+          // Least-privilege: SKU must resolve to a known TaxClean plan; unknown products never grant access.
+          const resolvedSku = String(opts.sku || resolveWhopSkuFromPlanId((p.plan && p.plan.id) || p.plan_id || p.variant_id) || pMeta.plan || "").toLowerCase();
+          if (!WHOP_USD_CATALOG[resolvedSku]) continue;
           return {
             ok: true,
             paid: true,
@@ -1405,7 +1378,10 @@ return applySecurityHeaders(new Response(
             email: pEmail || targetEmail,
             company: String(opts.company || pMeta.company || "").replace(/[<>]/g, "").trim(),
             sku: resolvedSku,
-            amountInCents: (WHOP_USD_CATALOG[resolvedSku] && WHOP_USD_CATALOG[resolvedSku].usdCents) || 300
+            amountInCents: (WHOP_USD_CATALOG[resolvedSku] && WHOP_USD_CATALOG[resolvedSku].usdCents) || 300,
+            currency: "USD",
+            paidAtMs: parseGatewayTimeMs(p.paid_at, p.created_at),
+            recurringActive: false
           };
         }
       }
@@ -1421,9 +1397,11 @@ return applySecurityHeaders(new Response(
           (suppliedRef && (m.id === suppliedRef || mMeta.orderRef === suppliedRef));
         const emailMatch = targetEmail && mEmail === targetEmail && (
           !opts.planId || (m.plan && m.plan.id === opts.planId) || m.plan_id === opts.planId
-        );
-        if (refMatch || emailMatch) {
-          const resolvedSku = String(opts.sku || mMeta.plan || resolveWhopSkuFromPlanId((m.plan && m.plan.id) || m.plan_id) || "solo").toLowerCase();
+        ) && (!opts.notBeforeMs || parseGatewayTimeMs(m.created_at) >= opts.notBeforeMs);
+        if (refMatch || (opts.allowEmailFallback === true && emailMatch)) {
+          const resolvedSku = String(opts.sku || resolveWhopSkuFromPlanId((m.plan && m.plan.id) || m.plan_id) || mMeta.plan || "").toLowerCase();
+          if (!WHOP_USD_CATALOG[resolvedSku]) continue;
+          const isActiveMembership = m.valid === true || mStatus === "active";
           return {
             ok: true,
             paid: true,
@@ -1433,7 +1411,11 @@ return applySecurityHeaders(new Response(
             email: mEmail || targetEmail,
             company: String(opts.company || mMeta.company || "").replace(/[<>]/g, "").trim(),
             sku: resolvedSku,
-            amountInCents: (WHOP_USD_CATALOG[resolvedSku] && WHOP_USD_CATALOG[resolvedSku].usdCents) || 300
+            amountInCents: (WHOP_USD_CATALOG[resolvedSku] && WHOP_USD_CATALOG[resolvedSku].usdCents) || 300,
+            currency: "USD",
+            paidAtMs: parseGatewayTimeMs(m.created_at),
+            // Only an exact-ref match on a currently valid/active recurring membership proves an active billing cycle.
+            recurringActive: Boolean(refMatch && isActiveMembership && RECURRING_SKUS.has(resolvedSku))
           };
         }
       }
@@ -1673,7 +1655,15 @@ return applySecurityHeaders(new Response(
           storedOrder = RECENT_CHECKOUTS_MEM.get(orderRef);
         }
 
-        if (storedOrder) {
+        if (!storedOrder) {
+          // A token is only ever minted against a server-created checkout record proven by its verifySecret/checkoutId.
+          // Lost-session recovery is handled by /api/auth/sign-in (which requires the buyer's email + exact gateway ref).
+          return applySecurityHeaders(new Response(JSON.stringify({ ok: false, paid: false, error: "Checkout session not found. Use Sign in with your email and Order Reference from your receipt." }), {
+            status: 404,
+            headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store", "Access-Control-Allow-Origin": corsOrigin, "Vary": "Origin" }
+          }), request);
+        }
+        {
           const secretMatches = storedOrder.verifySecret && verifySecret && (await timingSafeEqualStrings(storedOrder.verifySecret, verifySecret));
           const idMatches = storedOrder.checkoutId && checkoutId && (await timingSafeEqualStrings(storedOrder.checkoutId, checkoutId));
           if (!secretMatches && !idMatches) {
@@ -1684,6 +1674,12 @@ return applySecurityHeaders(new Response(
           }
           checkoutId = storedOrder.checkoutId || checkoutId;
         }
+        if (storedOrder.status === "revoked" || await isRefRevoked(env.WEBHOOK_IDEMPOTENCY_KV, grantMarkerRefs(storedOrder.orderRef, storedOrder.checkoutId))) {
+          return applySecurityHeaders(new Response(JSON.stringify({ ok: false, paid: false, status: "revoked", error: "This purchase was refunded or revoked." }), {
+            status: 403,
+            headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store", "Access-Control-Allow-Origin": corsOrigin, "Vary": "Origin" }
+          }), request);
+        }
 
         const tokenSecret = getLicenseSigningSecret(env);
         if (!tokenSecret) {
@@ -1693,7 +1689,8 @@ return applySecurityHeaders(new Response(
           }), request);
         }
 
-        const provider = String(body.provider || (storedOrder && storedOrder.provider) || (checkoutId.startsWith("pay_") || checkoutId.startsWith("mem_") || checkoutId.startsWith("plan_") ? "whop" : "yoco")).toLowerCase();
+        // Provider is taken from the server-side order record only (never from the request body).
+        const provider = String(storedOrder.provider || "yoco").toLowerCase();
 
         // Fast-path if webhook already marked completed
         let verified = null;
@@ -1717,6 +1714,7 @@ return applySecurityHeaders(new Response(
             company: storedOrder && storedOrder.company,
             sku: storedOrder && storedOrder.sku,
             planId: storedOrder && storedOrder.planId
+            // Exact reference match only (metadata.orderRef / checkout configuration id); no email-only fallback.
           }, env);
         } else {
           if (!checkoutId) {
@@ -1745,7 +1743,9 @@ return applySecurityHeaders(new Response(
         const company = verified.company || "";
         const durationMs = SKU_DURATION_MS[sku] || SKU_DURATION_MS.solo;
         const alreadyCompleted = Boolean(storedOrder && storedOrder.status === "completed" && typeof storedOrder.exp === "number");
-        const expTime = alreadyCompleted ? storedOrder.exp : (Date.now() + durationMs);
+        const expTime = alreadyCompleted
+          ? storedOrder.exp
+          : await computeEntitlementExp(env.WEBHOOK_IDEMPOTENCY_KV, verified, orderRef, checkoutId);
         const paidAt = (alreadyCompleted && storedOrder.paidAt) ? storedOrder.paidAt : new Date().toISOString();
 
         if (expTime <= Date.now()) {
@@ -1891,16 +1891,17 @@ return applySecurityHeaders(new Response(
             if (chkRec.status === "completed" && (!chkRec.exp || chkRec.exp > Date.now())) {
               subRecord = chkRec;
               refMatch = true;
-              notExpired = true;
-              await persistCompletedSubscription(subRecord, env, subRecord.exp || (Date.now() + SKU_DURATION_MS[subRecord.sku || "solo"]));
+              const recExp = chkRec.exp || await computeEntitlementExp(env.WEBHOOK_IDEMPOTENCY_KV, chkRec, chkRec.orderRef, chkRec.checkoutId);
+              notExpired = recExp > Date.now();
+              if (notExpired) await persistCompletedSubscription(subRecord, env, recExp);
             } else if (chkRec.status === "pending") {
               const liveRes = chkRec.provider === "whop"
-                ? await verifyWhopCheckoutLive({ orderRef: chkRec.orderRef, checkoutId: chkRec.checkoutId, email: cleanEmail, company: chkRec.company, sku: chkRec.sku, planId: chkRec.planId, suppliedRef }, env)
+                ? await verifyWhopCheckoutLive({ orderRef: chkRec.orderRef, checkoutId: chkRec.checkoutId, email: cleanEmail, company: chkRec.company, sku: chkRec.sku, planId: chkRec.planId }, env)
                 : await verifyYocoCheckoutLive(chkRec.checkoutId, chkRec, env);
               if (liveRes && liveRes.paid) {
                 const sku = liveRes.sku || "solo";
                 const quotaSpec = SKU_QUOTA_LIMITS[sku] || SKU_QUOTA_LIMITS.solo;
-                const expTime = Date.now() + (SKU_DURATION_MS[sku] || SKU_DURATION_MS.solo);
+                const expTime = await computeEntitlementExp(env.WEBHOOK_IDEMPOTENCY_KV, liveRes, chkRec.orderRef, chkRec.checkoutId, suppliedRef);
                 subRecord = {
                   checkoutId: liveRes.checkoutId,
                   orderRef: liveRes.orderRef || chkRec.orderRef,
@@ -1917,28 +1918,32 @@ return applySecurityHeaders(new Response(
                   exp: expTime
                 };
                 refMatch = true;
-                notExpired = true;
-                await persistCompletedSubscription(subRecord, env, expTime);
+                notExpired = expTime > Date.now();
+                if (notExpired) await persistCompletedSubscription(subRecord, env, expTime);
               }
             }
           }
         }
 
         // Recovery Path 2: Direct gateway recovery when user supplies gateway receipt ID (ch_..., pay_..., mem_...)
+        // Exact gateway-reference match AND exact email match are both mandatory; expiry stays anchored to the original payment.
         if (!subRecord || subRecord.status !== "completed" || !refMatch || !notExpired) {
           let recovered = null;
           if (suppliedRef.startsWith("ch_") && env.YOCO_SECRET_KEY) {
             const yRes = await verifyYocoCheckoutLive(suppliedRef, null, env);
-            if (yRes && yRes.paid && yRes.email === cleanEmail) recovered = yRes;
+            if (yRes && yRes.paid && yRes.email && yRes.email === cleanEmail) recovered = yRes;
           }
           if (!recovered && env.WHOP_API_KEY && /^(?:pay_|mem_|ch_|TC-)/i.test(suppliedRef)) {
             const wRes = await verifyWhopCheckoutLive({ suppliedRef, email: cleanEmail }, env);
-            if (wRes && wRes.paid && (!wRes.email || wRes.email === cleanEmail)) recovered = wRes;
+            if (wRes && wRes.paid && wRes.email && wRes.email === cleanEmail) recovered = wRes;
+          }
+          if (recovered && await isRefRevoked(env.WEBHOOK_IDEMPOTENCY_KV, grantMarkerRefs(suppliedRef, recovered.orderRef, recovered.checkoutId))) {
+            recovered = null;
           }
           if (recovered) {
-            const sku = recovered.sku || "solo";
-            const quotaSpec = SKU_QUOTA_LIMITS[sku] || SKU_QUOTA_LIMITS.solo;
-            const expTime = Date.now() + (SKU_DURATION_MS[sku] || SKU_DURATION_MS.solo);
+            const sku = recovered.sku || "single";
+            const quotaSpec = SKU_QUOTA_LIMITS[sku] || SKU_QUOTA_LIMITS.single;
+            const expTime = await computeEntitlementExp(env.WEBHOOK_IDEMPOTENCY_KV, recovered, suppliedRef);
             subRecord = {
               checkoutId: recovered.checkoutId,
               orderRef: recovered.orderRef || suppliedRef,
@@ -1955,9 +1960,13 @@ return applySecurityHeaders(new Response(
               exp: expTime
             };
             refMatch = true;
-            notExpired = true;
-            await persistCompletedSubscription(subRecord, env, expTime);
+            notExpired = expTime > Date.now();
+            if (notExpired) await persistCompletedSubscription(subRecord, env, expTime);
           }
+        }
+
+        if (subRecord && await isRefRevoked(env.WEBHOOK_IDEMPOTENCY_KV, grantMarkerRefs(suppliedRef, subRecord.orderRef, subRecord.checkoutId))) {
+          subRecord = null;
         }
 
         if (!subRecord || subRecord.status !== "completed" || !refMatch || !notExpired) {
@@ -2074,6 +2083,36 @@ return applySecurityHeaders(new Response(
         const eventData = payload.payload || payload.data || payload;
         const eventStatus = String(eventData.status || "").toLowerCase();
 
+        // Refund events: revoke access for the refunded order (Yoco sends refund.succeeded / payment.refunded style events)
+        if (/refund|chargeback|dispute/.test(eventType) || /refunded/.test(eventStatus)) {
+          const rMeta = eventData.metadata || {};
+          const refundRefs = grantMarkerRefs(
+            String(rMeta.orderRef || ""),
+            rMeta.checkoutId,
+            eventData.checkoutId,
+            eventData.paymentId
+          );
+          await markRefsRevoked(env.WEBHOOK_IDEMPOTENCY_KV, refundRefs, eventType || "refund");
+          const rEmail = String(rMeta.email || "").trim().toLowerCase();
+          if (rEmail && env.WEBHOOK_IDEMPOTENCY_KV) {
+            try {
+              const rawSub = await env.WEBHOOK_IDEMPOTENCY_KV.get(`sub_${rEmail}`);
+              if (rawSub) {
+                const sub = JSON.parse(rawSub);
+                if (!sub.orderRef || grantMarkerRefs(sub.orderRef, sub.checkoutId).some(x => refundRefs.includes(x))) {
+                  sub.status = "revoked";
+                  await env.WEBHOOK_IDEMPOTENCY_KV.put(`sub_${rEmail}`, JSON.stringify(sub), { expirationTtl: 86400 * 30 });
+                }
+              }
+            } catch (e) {}
+            RECENT_SUBS_MEM.delete(rEmail);
+          }
+          return applySecurityHeaders(new Response(JSON.stringify({ status: "refund_processed", type: eventType }), {
+            status: 200,
+            headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store" }
+          }), request);
+        }
+
         // Only fulfill succeeded payment events (ignore payment.failed, refunded, cancelled)
         const isSuccessEvent = (
           (eventType === "payment.succeeded" || eventType === "checkout.completed") &&
@@ -2131,20 +2170,26 @@ return applySecurityHeaders(new Response(
           const durationMs = SKU_DURATION_MS[sku] || SKU_DURATION_MS.solo;
           const ttlSeconds = Math.ceil(durationMs / 1000);
           const quotaSpec = SKU_QUOTA_LIMITS[sku] || SKU_QUOTA_LIMITS.solo;
+          const yocoCheckoutId = String(eventData.checkoutId || meta.checkoutId || (storedOrder && storedOrder.checkoutId) || dedupeId);
+          const priorExp = (storedOrder && storedOrder.status === "completed" && typeof storedOrder.exp === "number") ? storedOrder.exp : 0;
+          const anchoredExp = priorExp || (Date.now() + durationMs);
           const completedRecord = {
-            checkoutId: String(eventData.checkoutId || (storedOrder && storedOrder.checkoutId) || dedupeId),
+            checkoutId: yocoCheckoutId,
             orderRef: metaOrderRef || dedupeId,
             verifySecret: (storedOrder && storedOrder.verifySecret) || "",
+            provider: "yoco",
             email: metaEmail,
             company: metaCompany,
             sku,
             maxStatements: quotaSpec.maxStatements,
             maxPages: quotaSpec.maxPages,
             amountInCents: paidCents,
+            currency: "ZAR",
             status: "completed",
-            paidAt: new Date().toISOString(),
-            exp: Date.now() + durationMs
+            paidAt: (storedOrder && storedOrder.paidAt) || new Date().toISOString(),
+            exp: anchoredExp
           };
+          await writeGrantMarker(env.WEBHOOK_IDEMPOTENCY_KV, grantMarkerRefs(completedRecord.orderRef, completedRecord.checkoutId), anchoredExp);
           if (completedRecord.orderRef) rememberCheckoutMem(completedRecord.orderRef, completedRecord);
           if (metaEmail) rememberSubMem(metaEmail, completedRecord);
           if (metaOrderRef) {
@@ -2251,6 +2296,17 @@ return applySecurityHeaders(new Response(
         const isRevokeEvent = eventType === "refund.created" || eventType === "membership.deactivated" || eventType === "membership.went_invalid";
 
         if (isRevokeEvent) {
+          // Revoke at the reference level too, so sign-in recovery / verify-checkout can never re-grant a refunded purchase.
+          const revokeRefs = grantMarkerRefs(
+            metaOrderRef,
+            eventData.id,
+            eventData.payment_id,
+            eventData.membership_id,
+            eventData.membership && eventData.membership.id,
+            eventData.payment && eventData.payment.id,
+            eventData.payment && eventData.payment.metadata && eventData.payment.metadata.orderRef
+          );
+          await markRefsRevoked(env.WEBHOOK_IDEMPOTENCY_KV, revokeRefs, eventType);
           if (metaEmail && env.WEBHOOK_IDEMPOTENCY_KV) {
             try {
               const rawSub = await env.WEBHOOK_IDEMPOTENCY_KV.get(`sub_${metaEmail}`);
@@ -2297,7 +2353,7 @@ return applySecurityHeaders(new Response(
         }
 
         const planIdFromEvt = String((eventData.plan && eventData.plan.id) || eventData.plan_id || eventData.variant_id || "").trim();
-        const sku = String((storedOrder && storedOrder.sku) || meta.plan || resolveWhopSkuFromPlanId(planIdFromEvt) || "solo").trim().toLowerCase();
+        const sku = String((storedOrder && storedOrder.sku) || resolveWhopSkuFromPlanId(planIdFromEvt) || meta.plan || "single").trim().toLowerCase();
         const durationMs = SKU_DURATION_MS[sku] || SKU_DURATION_MS.solo;
         const expTime = Date.now() + durationMs;
         const quotaSpec = SKU_QUOTA_LIMITS[sku] || SKU_QUOTA_LIMITS.solo;
@@ -2317,12 +2373,14 @@ return applySecurityHeaders(new Response(
           maxStatements: quotaSpec.maxStatements,
           maxPages: quotaSpec.maxPages,
           amountInCents: usdCents,
+          currency: "USD",
           status: "completed",
           paidAt: new Date().toISOString(),
           exp: expTime
         };
 
-        await persistCompletedSubscription(completedRecord, env, expTime);
+        // Signed Whop payment/renewal events are authoritative: they may extend the grant window (recurring billing).
+        await persistCompletedSubscription(completedRecord, env, expTime, { allowExtend: true });
         if (paymentOrMemId && env.WEBHOOK_IDEMPOTENCY_KV && paymentOrMemId !== metaOrderRef) {
           try {
             await env.WEBHOOK_IDEMPOTENCY_KV.put(`chk_${paymentOrMemId}`, JSON.stringify(completedRecord), { expirationTtl: Math.max(60, Math.ceil(durationMs / 1000)) });
@@ -2377,6 +2435,13 @@ return applySecurityHeaders(new Response(
         const { token } = await request.json();
         const secret = getLicenseSigningSecret(env);
         const result = await verifyProLicenseToken(token, secret);
+        if (result.valid && result.payload && (result.payload.role === "admin" ||
+            await isRefRevoked(env.WEBHOOK_IDEMPOTENCY_KV, grantMarkerRefs(result.payload.orderRef, result.payload.checkoutId)))) {
+          return applySecurityHeaders(new Response(JSON.stringify({ valid: false, payload: null }), {
+            status: 200,
+            headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store", "Access-Control-Allow-Origin": corsOrigin, "Vary": "Origin" }
+          }), request);
+        }
         if (result.valid && result.payload && result.payload.email && env.WEBHOOK_IDEMPOTENCY_KV) {
           const rawSub = await env.WEBHOOK_IDEMPOTENCY_KV.get(`sub_${String(result.payload.email).toLowerCase()}`);
           if (rawSub) {
@@ -2842,7 +2907,13 @@ return applySecurityHeaders(new Response(
       const paidRate = pct(subscribers.length, Math.max(1, checkoutTotal));
       const advancedRecoveries = stg2Ocr + Math.max(stg3Gemini, aiServerCalls) + stgPwd;
       const balTotalChecked = balZero + balVar;
-      const balAccuracyPct = balTotalChecked > 0 ? pct(balZero, balTotalChecked) : 100.0;
+      const balAccuracyPct = balTotalChecked > 0 ? pct(balZero, balTotalChecked) : 0;
+      const balAccuracyLabel = balTotalChecked > 0 ? `${balAccuracyPct}%` : "n/a (no data yet)";
+      const fmtMoney = (rec) => {
+        const cur = String(rec.currency || (rec.provider === "whop" ? "USD" : "ZAR")).toUpperCase();
+        const v = ((Number(rec.amountInCents) || 0) / 100).toFixed(2);
+        return cur === "USD" ? `$${v}` : cur === "ZAR" ? `R ${v}` : `${escapeHtml(cur)} ${v}`;
+      };
 
       const dailyRows = dailySeries.map(d => {
         const dRate = pct(d.convs, d.views);
@@ -2854,16 +2925,16 @@ return applySecurityHeaders(new Response(
         </tr>`;
       }).join("");
 
-      const subRows = subscribers.map(s => `<tr><td>${maskEmail(s.email || "-")}</td><td>${escapeHtml(s.company || "-")}</td><td>${escapeHtml(s.sku || "solo")}</td><td>R ${((Number(s.amountInCents) || 0) / 100).toFixed(2)}</td><td>${escapeHtml(String(s.paidAt || "").slice(0, 10))}</td><td style="color:#34d399;font-weight:700">Active</td></tr>`).join("") || '<tr><td colspan="6" style="color:#64748b;text-align:center">No completed paid subscriptions recorded yet</td></tr>';
+      const subRows = subscribers.map(s => `<tr><td>${maskEmail(s.email || "-")}</td><td>${escapeHtml(s.company || "-")}</td><td>${escapeHtml(s.sku || "solo")}</td><td>${fmtMoney(s)}</td><td>${escapeHtml(String(s.paidAt || "").slice(0, 10))}</td><td style="color:#34d399;font-weight:700">Active</td></tr>`).join("") || '<tr><td colspan="6" style="color:#64748b;text-align:center">No completed paid subscriptions recorded yet</td></tr>';
 
       const chkRows = pendingCheckouts
         .sort((a, b) => String(b.createdAt || b.paidAt || "").localeCompare(String(a.createdAt || a.paidAt || "")))
         .slice(0, 15)
         .map(c => {
           const isDone = c.status === "completed";
-          return `<tr><td>${maskEmail(c.email || "-")}</td><td>${escapeHtml(c.company || "-")}</td><td>${escapeHtml(c.sku || "solo")}</td><td>R ${((Number(c.amountInCents) || 0) / 100).toFixed(2)}</td><td class="mono">${escapeHtml(c.orderRef || "-")}</td><td>${escapeHtml(String(c.createdAt || c.paidAt || "").slice(0, 16).replace("T", " "))}</td><td style="color:${isDone ? "#34d399" : "#fbbf24"};font-weight:700">${escapeHtml((c.status || "pending").toUpperCase())}</td></tr>`;
+          return `<tr><td>${maskEmail(c.email || "-")}</td><td>${escapeHtml(c.company || "-")}</td><td>${escapeHtml(c.sku || "solo")}</td><td>${fmtMoney(c)}</td><td class="mono">${escapeHtml(c.orderRef || "-")}</td><td>${escapeHtml(String(c.createdAt || c.paidAt || "").slice(0, 16).replace("T", " "))}</td><td style="color:${isDone ? "#34d399" : "#fbbf24"};font-weight:700">${escapeHtml((c.status || "pending").toUpperCase())}</td></tr>`;
         })
-        .join("") || '<tr><td colspan="7" style="color:#64748b;text-align:center">No Yoco checkout sessions initiated yet</td></tr>';
+        .join("") || '<tr><td colspan="7" style="color:#64748b;text-align:center">No checkout sessions (Yoco ZAR / Whop USD) initiated yet</td></tr>';
 
       const dashHtml = `<!DOCTYPE html>
 <html lang="en">
@@ -2912,7 +2983,7 @@ return applySecurityHeaders(new Response(
       <div class="kpi-card">
         <div class="kpi-lbl">Real PDFs Converted</div>
         <div class="kpi-val">${convTotal.toLocaleString()}</div>
-        <div class="kpi-sub">0.00 Balanced: ${balAccuracyPct}%</div>
+        <div class="kpi-sub">0.00 Balanced: ${balAccuracyLabel}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-lbl">Pages Reconciled</div>
@@ -2922,12 +2993,12 @@ return applySecurityHeaders(new Response(
       <div class="kpi-card">
         <div class="kpi-lbl">Files Exported</div>
         <div class="kpi-val">${exportTotal.toLocaleString()}</div>
-        <div class="kpi-sub">24 Accounting &amp; ERP formats</div>
+        <div class="kpi-sub">Accounting &amp; ERP export formats</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-lbl">Desktop Downloads</div>
-        <div class="kpi-val">${dlTotal.toLocaleString()}</div>
-        <div class="kpi-sub">Win: ${dlWinExe + dlWinZip} · Mac: ${dlMac}</div>
+        <div class="kpi-lbl">Checkout Sessions</div>
+        <div class="kpi-val">${checkoutTotal.toLocaleString()}</div>
+        <div class="kpi-sub">Yoco (ZAR) + Whop (USD) initiated</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-lbl">Active Paid Subs</div>
@@ -2975,7 +3046,7 @@ return applySecurityHeaders(new Response(
             <td style="color:#94a3b8">Target: &gt;80% export activation ("Aha! Moment")</td>
           </tr>
           <tr>
-            <td style="font-weight:700;color:#ffffff">4. Upgrade Paywall Triggered (After 10-Row Sample or &gt;2 Pages)</td>
+            <td style="font-weight:700;color:#ffffff">4. Upgrade Paywall Triggered (After 10-Row Export Sample or &gt;5 Pages)</td>
             <td style="text-align:right;font-weight:700">${paywallTotal.toLocaleString()}</td>
             <td><div class="bar-bg"><div class="bar-fill" style="width:${paywallRate}%"></div></div> <strong>${paywallRate}%</strong> of uploads</td>
             <td style="color:#94a3b8">Target: 55%–80% unlock prompt on full statements</td>
@@ -3000,7 +3071,7 @@ return applySecurityHeaders(new Response(
       <div class="panel-card" style="margin-bottom:0">
         <div class="panel-title">
           <span>⚙️ 3-Stage Parser Health &amp; Reconciliation Accuracy</span>
-          <span style="font-size:12px;color:#34d399">${balAccuracyPct}% Zero-Variance</span>
+          <span style="font-size:12px;color:#34d399">${balAccuracyLabel} Zero-Variance</span>
         </div>
         <table>
           <thead><tr><th>Engine Stage / Diagnostic Metric</th><th style="text-align:right">Count</th></tr></thead>
