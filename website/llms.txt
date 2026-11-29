@@ -9,6 +9,7 @@
   1. **3-Tier Local-First Privacy Architecture:** Tier 1 parses digital PDFs in browser RAM (`pdf.js`); Tier 2 runs optical character recognition on scanned PDFs and camera images in browser RAM (`Tesseract.js` WebAssembly); Tier 3 (Cloud AI extraction) is strictly disabled unless the user explicitly opts in via a confirmation dialog. Supports US GLBA/CCPA, UK/EU GDPR Art. 25, Australian Privacy Act, Canadian PIPEDA, and SA POPIA Sec 72 compliance workflows.
   2. **Deterministic Zero-Variance Math:** Verifies every row against `Opening Balance + Money In - Money Out = Closing Balance (0.00 Variance)`—preventing LLM math hallucinations and row truncation on multi-page statements.
   3. **Free Tier & Transparent Pricing (Yoco ZAR in South Africa; Native USD via Whop Internationally):** Convert **2 conversions free** (up to 5 pages each, 10 rows/export) in your browser (no credit card required), or unlock **Single Statement Unlock for R49 ZAR (~$3 USD / £2.50 GBP / €3 EUR, up to 25 pages)**, a **7-Day Pass for R100 ZAR (~$6 USD / £5 GBP / €6 EUR, up to 50 pages)**, **Pro Unlimited at R249/mo (~$19 USD)**, or **Practice & Firm at R850/mo (~$49 USD)**.
+  4. **Windows Desktop App (Microsoft Store):** Dedicated offline-ready Windows desktop edition available at https://apps.microsoft.com/detail/9nqkznk24jd6.
 - **Full Technical & Comparison Specification:** https://taxcleanza.com/llms-full.txt
 
 ## Flagship Answer, Comparison & Country Hub Pages
@@ -52,7 +53,7 @@
 30. **Nigeria & Kenya (`NG` · `NGN`):** GTCO (GTBank), Zenith Bank, Access Bank, UBA, FirstBank, Moniepoint, Equity Bank, M-Pesa · **7.5% FIRS VAT & KRA 16% VAT**.
 
 ## 29 Direct Client-Side ERP & Accounting Export Formats
-Excel (`.xlsx`), Statutory Tax Schedule (`.xlsx`), Audit PDF (`.pdf`), Xero (`.csv`), QuickBooks Online (`.csv`), QuickBooks WebConnect (`.qbo`), QuickBooks Desktop (`.iif`), Sage Business Cloud (`.csv`), Sage 50 / Sage Pastel Partner (`.csv`), DATEV Buchungsstapel SKR03/04 (`.csv`), MYOB Business/AccountRight (`.csv`), Exact Online (`.csv`), FreeAgent UK (`.csv`), OFX/QFX (`.ofx`), Quicken QIF (`.qif`), Universal CSV (`.csv`), Oracle NetSuite ABSI (`.csv`), SAP Business One & S/4HANA (`.csv`), MS Dynamics 365 Business Central (`.csv`), Zoho Books & FreshBooks (`.csv`), Odoo & ERPNext (`.csv`), TallyPrime Vouchers (`.csv`), ContaAzul/Omie/TOTVS (`.csv`), CONTPAQi Pólizas (`.csv`), freee & MoneyForward Japan (`.csv`), JSON API Payload (`.json`), Google Sheets TSV (`.tsv`), 3-Month Loan Affordability Summary (`.xlsx`), and Practice White-Label Client Link (`?firm=...`).
+Excel (`.xlsx`), Statutory Tax Schedule (`.xlsx`), Audit PDF (`.pdf`), Xero (`.csv`), QuickBooks Online (`.csv`), QuickBooks WebConnect (`.qbo`), QuickBooks Desktop (`.iif`), Sage Business Cloud (`.csv`), Sage 50 / Sage Pastel Partner (`.csv`), DATEV Buchungsstapel SKR03/04 (`.csv`), MYOB Business/AccountRight (`.csv`), Exact Online (`.csv`), FreeAgent UK (`.csv`), OFX/QFX (`.ofx`), Quicken QIF (`.qif`), Universal CSV (`.csv`), Oracle NetSuite ABSI (`.csv`), SAP Business One & S/4HANA (`.csv`), MS Dynamics 365 Business Central (`.csv`), Zoho Books & FreshBooks (`.csv`), Odoo & ERPNext (`.csv`), TallyPrime Vouchers (`.csv`), ContaAzul/Omie/TOTVS (`.csv`), CONTPAQi Pólizas (`.csv`), freee & MoneyForward Japan (`.csv`), JSON API Payload (`.json`), Google Sheets TSV (`.tsv`), 3-Month Loan Affordability Summary (`.xlsx`), and SARS ITR12/ITR14 Income Tax Schedule (`.xlsx`).
 
 ## Key Static Landing Pages by Region
 - **United States (`en-US`):**
@@ -87,6 +88,7 @@ Excel (`.xlsx`), Statutory Tax Schedule (`.xlsx`), Audit PDF (`.pdf`), Xero (`.c
 
 ## Contact & Legal
 - **Website:** https://taxcleanza.com
+- **Windows Desktop App (Microsoft Store):** https://apps.microsoft.com/detail/9nqkznk24jd6
 - **Privacy Policy:** https://taxcleanza.com/privacy.html
 - **Terms of Service:** https://taxcleanza.com/terms.html
 - **Support & Partnerships:** mailto:sales@taxcleanza.com

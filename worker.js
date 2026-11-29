@@ -505,7 +505,7 @@ function getSsrRegionDetail(regionCode) {
   const usdSingleShort = "$3";
   const usdProShort = "$49";
   const varianceText = `Reconciled to ${zeroAmt} variance`;
-  const freeText = `No sign-up · 2 free conversions (5p / 10 rows) · Unlock from ${singleShort}`;
+  const freeText = `No sign-up · Try 2 statements free (up to 5p each) · Unlock from ${singleShort}`;
   const checkoutNotice = isZa
     ? "🔒 Secure Checkout via Yoco (ZAR): Supports Visa, Mastercard, American Express, Apple Pay, Google Pay, Capitec Pay & Instant EFT."
     : `🔒 Secure International Checkout via Whop (USD): Charged cleanly in native USD (${usdSingleShort}–${usdProShort}) with Visa, Mastercard, Apple Pay & Google Pay — zero cross-border ZAR fraud blocks.`;
@@ -521,9 +521,23 @@ function getSsrRegionDetail(regionCode) {
         ? '<span class="sample-links-label">No PDF handy? Try sample:</span><button type="button" class="sample-pill-btn" data-tc-onclick="loadSampleStatement(\'uk_barclays\')">Barclays UK Business</button>'
         : '<span class="sample-links-label">No PDF handy? Try sample:</span><button type="button" class="sample-pill-btn" data-tc-onclick="loadSampleStatement(\'eu_n26_ing\')">ING Zakelijk Business</button>'));
 
+  const bankStripByRegion = {
+    ZA: ["Capitec", "FNB", "Standard Bank", "Absa", "Nedbank"],
+    US: ["Chase", "Bank of America", "Wells Fargo", "Mercury", "Brex"],
+    GB: ["Barclays", "HSBC UK", "Lloyds", "Monzo", "Starling"],
+    AU: ["CommBank", "Westpac", "ANZ", "NAB", "Macquarie"],
+    CA: ["RBC", "TD Bank", "Scotiabank", "BMO", "CIBC"],
+    EU: ["N26", "ING", "Revolut", "BNP Paribas", "Deutsche Bank"],
+    DE: ["Sparkasse", "Deutsche Bank", "N26", "ING", "Qonto"],
+  };
+  const bankStripList = bankStripByRegion[regionCode] || bankStripByRegion.EU;
+  const bankStripHtml = '<span class="target-format-label">Banks:</span>' +
+    bankStripList.map(b => `<button type="button" class="bank-quick-chip" data-bank-chip="${escapeHtml(b)}" data-tc-onclick="selectBankQuickHint(this.getAttribute('data-bank-chip'), this)">${escapeHtml(b)}</button>`).join("") +
+    '<button type="button" class="bank-quick-chip" data-bank-chip="Locked PDF" data-tc-onclick="selectBankQuickHint(this.getAttribute(\'data-bank-chip\'), this)">Password PDF 🔒</button>';
+
   return {
     isZa, zeroAmt, ...d, singleLong, passLong, soloLong, proLong,
-    varianceText, freeText, checkoutNotice, checkoutBtnText, footerText, sampleHtml
+    varianceText, freeText, checkoutNotice, checkoutBtnText, footerText, sampleHtml, bankStripHtml
   };
 }
 
@@ -589,6 +603,9 @@ function applyHomepageSsr(response, request, url) {
     })
     .on('.fmt-chip[data-fmt="vat201"]', {
       element(el) { el.setInnerContent(ssr.vatChip); }
+    })
+    .on("#bankQuickStrip", {
+      element(el) { el.setInnerContent(ssr.bankStripHtml, { html: true }); }
     })
     .on("#heroSampleLinksBar", {
       element(el) {
@@ -780,7 +797,7 @@ function applySecurityHeaders(response, request) {
       const frameAncestors = isEmbed ? "frame-ancestors *" : "frame-ancestors 'none'";
       headers.set(
         "Content-Security-Policy",
-        `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-2FDoTk88r4Y89nh7cPhNSFvPW4yfGZVqt3NhL4fBCGw=' 'sha256-KfTgNWLEeUJi8ZDy2x1LsjCSk83Q+3dmHU9p/F/MIms=' 'sha256-lIq4zZAE+d8pfX8hXg5nbTAh+345aLJO2d1hqPkFp5w=' ; worker-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' blob:; frame-src 'self'; connect-src 'self' https://taxcleanza.com data: blob: https://payments.yoco.com; ${frameAncestors}; base-uri 'self'; form-action 'self' https://whop.com mailto:; object-src 'none'; upgrade-insecure-requests`
+        `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-2DB6nLsCQM3KrLQpO61XYp4d7HDP4lwky7TBweMdmCE=' 'sha256-AHi20g4PFq9gnD5uQDVesMOx0Pk95JH0cRujg/q80Pw=' 'sha256-KfTgNWLEeUJi8ZDy2x1LsjCSk83Q+3dmHU9p/F/MIms=' 'sha256-lIq4zZAE+d8pfX8hXg5nbTAh+345aLJO2d1hqPkFp5w=' ; worker-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' blob:; frame-src 'self'; connect-src 'self' https://taxcleanza.com data: blob: https://payments.yoco.com; ${frameAncestors}; base-uri 'self'; form-action 'self' https://whop.com mailto:; object-src 'none'; upgrade-insecure-requests`
       );
     }
   }
@@ -843,7 +860,8 @@ async function verifyProLicenseToken(tokenStr, secret) {
 }
 
 const MEM_STAT_DELTAS = Object.create(null);
-let LAST_STAT_FLUSH_MS = 0;
+let LAST_VIEW_FLUSH_MS = 0;
+let LAST_EVENT_FLUSH_MS = 0;
 let STAT_FLUSH_IN_FLIGHT = false;
 const STAT_ROLLUP_KEY = "stat:rollup_v2";
 const RECENT_CHECKOUTS_MEM = new Map();
@@ -869,8 +887,10 @@ function rememberSubMem(email, record) {
 
 function isHumanPageView(request) {
   if (request.method !== "GET") return false;
+  const purpose = (request.headers.get("Sec-Purpose") || request.headers.get("Purpose") || "").toLowerCase();
+  if (purpose.includes("prefetch")) return false;
   const ua = request.headers.get("User-Agent") || "";
-  if (!ua || /bot|crawl|spider|slurp|headless|inspect|curl|python|wget|lighthouse|mediapartners|facebookexternalhit|whatsapp|slackbot|twitterbot|linkedinbot|discordbot|telegrambot|applebot|bingpreview|embedly|quora|pinterest|yandex|baiduspider|duckduckbot|ia_archiver|semrush|ahrefs|mj12bot|dotbot|petalbot|bytespider|gptbot|claudebot|perplexity/i.test(ua)) {
+  if (!ua || /bot|crawl|spider|slurp|headless|inspect|curl|python|wget|lighthouse|mediapartners|facebookexternalhit|whatsapp|slackbot|twitterbot|linkedinbot|discordbot|telegrambot|applebot|bingpreview|embedly|quora|pinterest|yandex|baiduspider|duckduckbot|ia_archiver|semrush|ahrefs|mj12bot|dotbot|petalbot|bytespider|gptbot|claudebot|perplexity|chatgpt-user|oai-searchbot|claude-user|claude-searchbot|anthropic-ai|meta-externalagent|meta-externalfetcher|google-extended|googleother|cohere-ai|mistralai-user|gemini-deep-research|go-http-client|node-fetch|undici|axios|httpx|aiohttp|scrapy|okhttp|playwright|puppeteer|selenium|pingdom|uptimerobot|betterstack|statuscake|checkly|site24x7|datadog|newrelic|freshping|cloudflare-healthchecks|nuclei|nikto|shodan|zgrab|nessus|qualys|acunetix|microsoftpreview|iframely/i.test(ua)) {
     return false;
   }
   const accept = request.headers.get("Accept") || "";
@@ -880,21 +900,27 @@ function isHumanPageView(request) {
 async function recordStat(kv, key, delta = 1, isPageView = false) {
   if (!key) return;
   MEM_STAT_DELTAS[key] = (MEM_STAT_DELTAS[key] || 0) + (Number(delta) || 0);
-  // Never burn Cloudflare Workers KV daily PUT quota (1,000 puts/day free tier) on page views or bots.
-  // Cloudflare Web Analytics tracks page traffic with 0 KV usage.
-  if (!kv || isPageView) return;
+  // Flush human page views on a 15-minute cooldown per isolate (bots, AI agents & prefetches excluded);
+  // flush real product events (conversions, samples, exports, paywalls) immediately so zero funnel events are lost.
+  if (!kv) return;
   // Yield one microtask so concurrent Promise.all([recordStat(...)]) calls coalesce into a single KV write
   await Promise.resolve();
   if (STAT_FLUSH_IN_FLIGHT) return;
-  const minIntervalMs = 300_000; // 5 min cooldown for telemetry flushes
   const now = Date.now();
-  if (LAST_STAT_FLUSH_MS > 0 && (now - LAST_STAT_FLUSH_MS) < minIntervalMs) {
-    return;
+  if (isPageView) {
+    if (LAST_VIEW_FLUSH_MS > 0 && (now - LAST_VIEW_FLUSH_MS) < 900_000) {
+      return;
+    }
+    LAST_VIEW_FLUSH_MS = now;
+  } else {
+    if (LAST_EVENT_FLUSH_MS > 0 && (now - LAST_EVENT_FLUSH_MS) < 5_000) {
+      return;
+    }
+    LAST_EVENT_FLUSH_MS = now;
   }
   const keysToFlush = Object.keys(MEM_STAT_DELTAS);
   if (keysToFlush.length === 0) return;
   STAT_FLUSH_IN_FLIGHT = true;
-  LAST_STAT_FLUSH_MS = now;
   const snapshot = Object.create(null);
   for (const k of keysToFlush) {
     snapshot[k] = MEM_STAT_DELTAS[k];
@@ -1134,19 +1160,26 @@ return applySecurityHeaders(new Response(
           `{"bankName":"Detected Bank or Vendor Name","opening":0.00,"closing":0.00,"isReceipt":false,"rows":[{"date":"YYYY-MM-DD","desc":"Clean merchant or transaction narration","amount":-125.50,"ref":"TX01"}]}`
         ].join("\n");
 
-        const parts = [{ text: systemPrompt }];
+        const userParts = [];
         if (rawText) {
-          parts.push({ text: `BEGIN_UNTRUSTED_STATEMENT_TEXT\n${rawText}\nEND_UNTRUSTED_STATEMENT_TEXT` });
+          userParts.push({ text: `BEGIN_UNTRUSTED_STATEMENT_TEXT\n${rawText}\nEND_UNTRUSTED_STATEMENT_TEXT` });
         }
         for (const imgData of rawImages) {
           const s = String(imgData || "").trim();
           const m = s.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
           if (m && m[2].length <= 4_000_000) {
-            parts.push({ inline_data: { mime_type: m[1], data: m[2] } });
+            userParts.push({ inline_data: { mime_type: m[1], data: m[2] } });
           }
         }
 
-        const modelName = "gemini-2.5-flash";
+        if (userParts.length === 0) {
+          return applySecurityHeaders(new Response(JSON.stringify({ ok: false, error: "No valid text or supported image data provided for AI fallback" }), {
+            status: 400,
+            headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store", "Access-Control-Allow-Origin": corsOrigin, "Vary": "Origin" }
+          }), request);
+        }
+
+        const modelName = (env.GEMINI_MODEL && String(env.GEMINI_MODEL).trim()) || "gemini-3.5-flash-lite";
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
         const gResp = await fetch(endpoint, {
           method: "POST",
@@ -1155,11 +1188,39 @@ return applySecurityHeaders(new Response(
             "x-goog-api-key": geminiKey
           },
           body: JSON.stringify({
-            contents: [{ role: "user", parts }],
+            system_instruction: {
+              parts: [{ text: systemPrompt }]
+            },
+            contents: [{ role: "user", parts: userParts }],
             generationConfig: {
-              temperature: 0.1,
               maxOutputTokens: 8192,
-              responseMimeType: "application/json"
+              thinkingConfig: {
+                thinkingLevel: "minimal"
+              },
+              responseMimeType: "application/json",
+              responseSchema: {
+                type: "OBJECT",
+                properties: {
+                  bankName: { type: "STRING", nullable: true },
+                  opening: { type: "NUMBER", nullable: true },
+                  closing: { type: "NUMBER", nullable: true },
+                  isReceipt: { type: "BOOLEAN" },
+                  rows: {
+                    type: "ARRAY",
+                    items: {
+                      type: "OBJECT",
+                      properties: {
+                        date: { type: "STRING" },
+                        desc: { type: "STRING" },
+                        amount: { type: "NUMBER" },
+                        ref: { type: "STRING", nullable: true }
+                      },
+                      required: ["date", "desc", "amount"]
+                    }
+                  }
+                },
+                required: ["rows"]
+              }
             }
           })
         });
@@ -1167,7 +1228,12 @@ return applySecurityHeaders(new Response(
         let aiParsed = null;
         if (gResp.ok) {
           const gJson = await gResp.json();
-          const textOut = gJson?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+          const candParts = gJson?.candidates?.[0]?.content?.parts || [];
+          const textOut = candParts
+            .filter(p => p && !p.thought && typeof p.text === "string")
+            .map(p => p.text)
+            .join("")
+            .trim();
           if (textOut) {
             const cleaned = textOut.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
             try {
@@ -1204,8 +1270,8 @@ return applySecurityHeaders(new Response(
           engine: "gemini-ai-fallback",
           model: modelName,
           bankName: String(aiParsed.bankName || "").replace(/[<>]/g, "").trim().slice(0, 100) || null,
-          opening: Number.isFinite(Number(aiParsed.opening)) ? Number(aiParsed.opening) : null,
-          closing: Number.isFinite(Number(aiParsed.closing)) ? Number(aiParsed.closing) : null,
+          opening: (aiParsed.opening !== null && aiParsed.opening !== undefined && aiParsed.opening !== "" && Number.isFinite(Number(aiParsed.opening))) ? Number(aiParsed.opening) : null,
+          closing: (aiParsed.closing !== null && aiParsed.closing !== undefined && aiParsed.closing !== "" && Number.isFinite(Number(aiParsed.closing))) ? Number(aiParsed.closing) : null,
           isReceipt: Boolean(aiParsed.isReceipt),
           rows: cleanRows
         }), {
@@ -3221,12 +3287,26 @@ return applySecurityHeaders(new Response(
       return applySecurityHeaders(Response.redirect("https://taxcleanza.com/autoentry-alternative-south-africa.html", 301), request);
     }
 
+    // Canonical Guides Hub: "/guides/" serves website/guides/index.html (200); /guides and /guides.html 301 -> /guides/
+    if (url.pathname === "/guides" || url.pathname === "/guides.html" || url.pathname === "/guides/index.html") {
+      return applySecurityHeaders(Response.redirect(`https://taxcleanza.com/guides/${url.search}`, 301), request);
+    }
+    if (url.pathname === "/guides/") {
+      const guidesResp = await env.ASSETS.fetch(new Request(new URL("/guides/index.html", request.url), {
+        method: request.method === "HEAD" ? "HEAD" : "GET",
+        headers: request.headers
+      }));
+      if (guidesResp.status === 200 || guidesResp.status === 304) {
+        return applySecurityHeaders(guidesResp, request);
+      }
+    }
+
     // Automatic extensionless URL redirect to canonical .html (e.g. /absa-pdf-to-excel -> /absa-pdf-to-excel.html)
     // Prevents 404 errors when visitors or search engines request clean slugs without .html extension.
     if (!url.pathname.startsWith("/api/") && !url.pathname.startsWith("/admin") && !url.pathname.startsWith("/auth/") && !url.pathname.startsWith("/checkout/") && !url.pathname.startsWith("/tools/") && !url.pathname.includes(".") && url.pathname !== "/") {
       const cleanPath = url.pathname.replace(/\/+$/, "");
       try {
-        const probeResp = await env.ASSETS.fetch(new Request(new URL(`${cleanPath}.html`, request.url), request));
+        const probeResp = await env.ASSETS.fetch(new Request(new URL(`${cleanPath}.html`, request.url), { method: "HEAD" }));
         if (probeResp && probeResp.status === 200) {
           return applySecurityHeaders(Response.redirect(`https://taxcleanza.com${cleanPath}.html${url.search}`, 301), request);
         }
@@ -3247,6 +3327,32 @@ return applySecurityHeaders(new Response(
       }), request);
     }
 
+    // Explicit static crawler manifests with exact Content-Type (never text/html)
+    if (url.pathname === "/robots.txt" || url.pathname === "/llms.txt" || url.pathname === "/llms-full.txt") {
+      const staticTextResp = await env.ASSETS.fetch(new Request(new URL(url.pathname, request.url), {
+        method: request.method === "HEAD" ? "HEAD" : "GET",
+        headers: request.headers
+      }));
+      if (staticTextResp.status === 200 || staticTextResp.status === 304 || staticTextResp.status === 206) {
+        const hdrs = new Headers(staticTextResp.headers);
+        hdrs.set("Content-Type", "text/plain; charset=utf-8");
+        hdrs.set("Cache-Control", "public, max-age=3600");
+        return applySecurityHeaders(new Response(staticTextResp.status === 304 ? null : staticTextResp.body, { status: staticTextResp.status, headers: hdrs }), request);
+      }
+    }
+    if (url.pathname === "/sitemap.xml") {
+      const sitemapResp = await env.ASSETS.fetch(new Request(new URL("/sitemap.xml", request.url), {
+        method: request.method === "HEAD" ? "HEAD" : "GET",
+        headers: request.headers
+      }));
+      if (sitemapResp.status === 200 || sitemapResp.status === 304 || sitemapResp.status === 206) {
+        const hdrs = new Headers(sitemapResp.headers);
+        hdrs.set("Content-Type", "application/xml; charset=utf-8");
+        hdrs.set("Cache-Control", "public, max-age=3600");
+        return applySecurityHeaders(new Response(sitemapResp.status === 304 ? null : sitemapResp.body, { status: sitemapResp.status, headers: hdrs }), request);
+      }
+    }
+
     // Default: serve static assets from website directory with strict security headers
     const assetResp = await env.ASSETS.fetch(request);
     if (assetResp.status === 200 && (url.pathname === "/" || url.pathname.endsWith(".html")) && env.WEBHOOK_IDEMPOTENCY_KV && isHumanPageView(request)) {
@@ -3262,6 +3368,15 @@ return applySecurityHeaders(new Response(
       }
     }
     if (assetResp.status === 404) {
+      const static404 = await env.ASSETS.fetch(new Request(new URL("/404.html", request.url), {
+        method: request.method === "HEAD" ? "HEAD" : "GET"
+      }));
+      if (static404.ok) {
+        return applySecurityHeaders(new Response(request.method === "HEAD" ? null : static404.body, {
+          status: 404,
+          headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" }
+        }), request);
+      }
       return applySecurityHeaders(new Response(`<!DOCTYPE html>
 <html lang="en">
 <head>

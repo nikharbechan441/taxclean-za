@@ -168,3 +168,4 @@
 
 - **POPIA Sec 21 Operator Addendum:** https://taxcleanza.com/popia-sec21-operator-addendum.html
 - **US CPA IRS Pub. 4557 WISP Security Sheet:** https://taxcleanza.com/irs-pub-4557-wisp-security-sheet.html
+- **Windows Desktop App (Microsoft Store):** https://apps.microsoft.com/detail/9nqkznk24jd6

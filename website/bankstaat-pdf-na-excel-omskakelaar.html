@@ -738,6 +738,27 @@
       color: #059669;
       background: #ecfdf5;
     }
+    .sample-links-label {
+      font-size: 12px;
+      color: var(--slate-500);
+      font-weight: 600;
+    }
+    .sample-pill-btn {
+      background: #ffffff;
+      border: 1px solid var(--slate-200);
+      color: var(--slate-700);
+      padding: 4px 11px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .sample-pill-btn:hover {
+      border-color: #059669;
+      color: #059669;
+      background: #ecfdf5;
+    }
     .trust-caption {
       max-width: 680px;
       margin: 16px auto 0;
@@ -1926,6 +1947,7 @@
       }
       .ws-actions #primaryExcelBtn,
       .ws-actions #otherExportSelect,
+      .ws-actions #copyAiTotalsBtn,
       .ws-actions #clearTransactionsTopBtn {
         grid-column: 1 / -1;
         width: 100%;
@@ -1935,6 +1957,9 @@
         width: 100%;
         justify-content: center;
         min-height: 40px;
+        white-space: normal;
+        text-align: center;
+        line-height: 1.3;
       }
       .summary-strip {
         grid-template-columns: 1fr 1fr;
@@ -2229,9 +2254,9 @@
 
       
       <!-- CRISP RESTRAINED EMERALD SECURITY PILL -->
-      <div id="dropzoneSecurityPill" style="display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;padding:8px 16px;margin:14px auto 6px;background:rgba(6,78,59,0.22);border:1px solid rgba(16,185,129,0.28);border-radius:9999px;font-size:12px;color:#a7f3d0;max-width:92%;line-height:1.45;text-align:center">
+      <div id="dropzoneSecurityPill" style="display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;padding:8px 16px;margin:14px auto 6px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;font-size:12px;color:#065f46;max-width:92%;line-height:1.45;text-align:center">
         <span>🛡️ <strong>Local-First Browser Processing · Zero External Server Storage</strong> (Built for POPIA &amp; GDPR Privacy-by-Design): Your statements are processed directly in your browser memory.</span>
-        <button type="button" data-tc-onclick="openZeroUploadProofModal()" style="background:none;border:none;color:#34d399;font-weight:700;cursor:pointer;text-decoration:underline;padding:0;font-size:12px;display:inline-flex;align-items:center;gap:3px">How Your Privacy Works →</button>
+        <button type="button" data-tc-onclick="openZeroUploadProofModal()" style="background:#ffffff;border:1px solid #6ee7b7;border-radius:6px;color:#047857;font-weight:700;cursor:pointer;padding:2px 8px;font-size:11.5px;display:inline-flex;align-items:center;gap:3px">How Your Privacy Works →</button>
       </div>
 
       <div class="drop-hint">Drag &amp; drop a PDF or statement photo here, or press <strong>Ctrl+V</strong> to paste lines</div>
@@ -2960,6 +2985,10 @@
             Copy Table
           </button>
 
+          <button type="button" class="btn btn-outline" id="copyAiTotalsBtn" data-tc-onclick="copyAggregatedTotalsForAi()" title="Copy aggregated category and tax totals only — zero descriptions, dates, names, or account numbers">
+            Copy Aggregated Totals for AI (No Row Details)
+          </button>
+
           <button type="button" class="btn btn-outline" data-tc-onclick="document.getElementById('pdfFileInput').click()" title="Upload another PDF statement">
             Upload New PDF
           </button>
@@ -2972,6 +3001,9 @@
             Clear Transactions
           </button>
         </div>
+      </div>
+      <div id="aiTotalsHelperNote" style="font-size:11.5px;color:var(--slate-500);margin:-8px 0 12px 0;line-height:1.45">
+        Copies aggregated category totals only (no names, descriptions, or account numbers). Check client NDA and AI data-training settings before pasting into third-party AI chats.
       </div>
 
       <!-- Subtle Notice Strip (Shown only when Scanned OCR or >5 Pages) -->
@@ -2991,6 +3023,16 @@
           <button type="button" class="btn btn-outline btn-sm" id="inlineFreeSampleBtn" data-tc-onclick="downloadPartialFreeSample()">Download Pages 1–5 Free (.xlsx)</button>
           <button type="button" class="btn btn-primary btn-sm" data-tc-onclick="openPaywallModal('Unlock Full Statement')">Unlock All Pages</button>
         </div>
+      </div>
+
+      <div class="subtle-notice" id="postExportConfirmBanner" style="display:none;border-left-color:var(--emerald-600);background:var(--emerald-50);margin-bottom:14px">
+        <div style="flex:1;min-width:220px">
+          <strong id="postExportConfirmTitle" style="color:var(--emerald-900)">Export complete!</strong>
+          <div style="font-size:12px;color:var(--slate-700);margin-top:4px;line-height:1.45">
+            Have US/UK e-commerce clients on ShipBob or 3PLs? Audit 3PL invoices &amp; generate Xero/QBO Landed COGS offline at <a href="https://fulfillaudit.com/" target="_blank" rel="noopener noreferrer" style="color:var(--emerald-700);font-weight:600;text-decoration:underline">FulfillAudit (https://fulfillaudit.com/)</a>.
+          </div>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" data-tc-onclick="hidePostExportBanner()" aria-label="Dismiss export notice">Dismiss</button>
       </div>
 
       <!-- 4 Colour-Accented Summary Cards -->
@@ -6802,6 +6844,7 @@ function refreshPaywallBannerCopy(batch, runBalOverride = null) {
 }
 
 function finishParsingAndRender(batch) {
+  if (typeof hidePostExportBanner === 'function') hidePostExportBanner();
   appState.currentBatch = batch;
   const pwdBox = document.getElementById('passwordUnlockBox');
   if (pwdBox) pwdBox.classList.remove('active');
@@ -6866,6 +6909,8 @@ function sendTelemetryBeacon(eventType, extra) {
 }
 
 function resetToDropzone() {
+  if (typeof hidePostExportBanner === 'function') hidePostExportBanner();
+  window.__tcLastAiSummaryText = '';
   document.getElementById('resultsWorkspace').style.display = 'none';
   document.getElementById('parsingBox').style.display = 'none';
   const pwdBox = document.getElementById('passwordUnlockBox');
@@ -7781,6 +7826,7 @@ function triggerExport(format) {
       showToast(`Balanced export complete! (${left} free unique statement ${left === 1 ? 'conversion' : 'conversions'} left)`);
     }
   }
+  showPostExportConfirmBanner(fmt, batch.rows.length, rawBatch.rows.length, isTruncatedTrial);
 }
 
 function csvEscape(val) {
@@ -8670,6 +8716,291 @@ function copyTableToClipboard(downloadTsvBackup = false) {
   }
 }
 
+const AI_SUMMARY_ALLOWED_BANKS = [
+  'FNB', 'Capitec', 'Standard Bank', 'Absa', 'Nedbank', 'Investec',
+  'Discovery Bank', 'TymeBank', 'Bidvest Bank', 'Sasfin Bank', 'African Bank',
+  'Chase', 'Bank of America', 'Wells Fargo', 'Citibank', 'Capital One',
+  'American Express', 'PNC', 'U.S. Bank', 'Truist', 'Mercury', 'Relay', 'Brex', 'Stripe',
+  'Barclays', 'HSBC', 'Lloyds', 'NatWest', 'RBS', 'Santander', 'Monzo', 'Starling', 'Revolut', 'Tide', 'Wise',
+  'CommBank', 'Westpac', 'ANZ', 'NAB', 'Macquarie', 'Bendigo',
+  'RBC', 'TD Bank', 'Scotiabank', 'BMO', 'CIBC', 'Desjardins',
+  'Sparkasse', 'Deutsche Bank', 'Commerzbank', 'ING', 'N26', 'Qonto', 'BNP Paribas', 'Rabobank', 'ABN AMRO', 'UBS',
+  'DBS', 'OCBC', 'UOB', 'Emirates NBD', 'Al Rajhi', 'HDFC', 'ICICI', 'SBI'
+];
+
+function resolveSafeBankLabel(rawBank) {
+  const s = String(rawBank || '').trim();
+  for (const bankName of AI_SUMMARY_ALLOWED_BANKS) {
+    const esc = bankName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp('(?:^|[^a-zA-Z])' + esc + '(?:[^a-zA-Z]|$)', 'i').test(s)) {
+      return bankName;
+    }
+  }
+  return 'Bank Statement';
+}
+
+function resolveSafePeriodLabel(rows, regionCode) {
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monthLookup = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  const ymSet = new Set();
+  const isUs = regionCode === 'US';
+  for (const r of (Array.isArray(rows) ? rows : [])) {
+    const raw = String((r && r.date) || '').trim();
+    if (!raw) continue;
+    let yr = 0, mo = 0;
+    const mIso = raw.match(/\b(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/);
+    const mText1 = raw.match(/\b\d{1,2}\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[\s,]+((?:20)?\d{2})\b/i);
+    const mText2 = raw.match(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+((?:20)?\d{2})\b/i);
+    const mNum = raw.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.]((?:20)?\d{2})\b/);
+    if (mIso) {
+      yr = parseInt(mIso[1], 10);
+      mo = parseInt(mIso[2], 10);
+    } else if (mText1) {
+      mo = monthLookup[mText1[1].toLowerCase().slice(0, 3)] || 0;
+      const yRaw = parseInt(mText1[2], 10);
+      yr = yRaw < 100 ? 2000 + yRaw : yRaw;
+    } else if (mText2) {
+      mo = monthLookup[mText2[1].toLowerCase().slice(0, 3)] || 0;
+      const yRaw = parseInt(mText2[2], 10);
+      yr = yRaw < 100 ? 2000 + yRaw : yRaw;
+    } else if (mNum) {
+      const a = parseInt(mNum[1], 10);
+      const b = parseInt(mNum[2], 10);
+      const yRaw = parseInt(mNum[3], 10);
+      yr = yRaw < 100 ? 2000 + yRaw : yRaw;
+      if (isUs) {
+        mo = (a >= 1 && a <= 12) ? a : b;
+      } else {
+        mo = (b >= 1 && b <= 12) ? b : a;
+      }
+    }
+    if (yr >= 2000 && yr <= 2099 && mo >= 1 && mo <= 12) {
+      ymSet.add(`${yr}-${String(mo).padStart(2, '0')}`);
+    }
+  }
+  const sorted = Array.from(ymSet).sort();
+  if (sorted.length === 0) return 'Statement Period';
+  const fmtYm = (ym) => {
+    const [y, m] = ym.split('-');
+    return `${monthNames[parseInt(m, 10) - 1]} ${y}`;
+  };
+  return sorted.length === 1 ? fmtYm(sorted[0]) : `${fmtYm(sorted[0])} - ${fmtYm(sorted[sorted.length - 1])}`;
+}
+
+function getStrictAiAllowedCategorySet() {
+  const s = new Set([
+    'Other Operating',
+    'Uncategorized / Other',
+    'Restaurants & Client Entertaining',
+    'Business Meals & Entertainment (50% ITC Cap)',
+    'Restaurantes y Consumos (Límite LISR Art. 28)'
+  ]);
+  if (typeof DEFAULT_CATEGORIES !== 'undefined' && Array.isArray(DEFAULT_CATEGORIES)) {
+    for (const c of DEFAULT_CATEGORIES) {
+      if (c && c.name) s.add(c.name);
+    }
+  }
+  return s;
+}
+
+function resolveSafeCategoryLabel(rawCat, allowedSet) {
+  const c = String(rawCat || '').trim();
+  return allowedSet.has(c) ? c : 'Other Operating';
+}
+
+function resolveSafeVatTreatment(rawVat, cfg) {
+  if (rawVat === 'Standard') return cfg.taxLabel || 'Standard';
+  if (rawVat === 'Zero-Rated') return cfg.zeroLabel || 'Zero-Rated';
+  return cfg.exemptLabel || 'Exempt / Not Claimable';
+}
+
+function buildAggregatedSummaryDTO(batch) {
+  const cfg = getActiveRegionConfig();
+  const rows = Array.isArray(batch && batch.rows) ? batch.rows : [];
+  const allowedCats = getStrictAiAllowedCategorySet();
+  const openingBalance = Number.isFinite(Number(batch && batch.opening)) ? Number(batch.opening) : 0;
+  const closingBalance = Number.isFinite(Number(batch && batch.closing)) ? Number(batch.closing) : openingBalance;
+
+  let totalInflows = 0;
+  let totalOutflows = 0;
+  let standardRatedTotal = 0;
+  let standardTaxAmount = 0;
+  let zeroRatedFuelTotal = 0;
+  let nonClaimableTransfersTotal = 0;
+  const catAgg = new Map();
+
+  for (const r of rows) {
+    const amt = Number.isFinite(Number(r && r.amount)) ? Number(r.amount) : 0;
+    if (amt >= 0) totalInflows += amt;
+    else totalOutflows += Math.abs(amt);
+
+    const safeCat = resolveSafeCategoryLabel(r && r.cat, allowedCats);
+    const vatTreatment = resolveSafeVatTreatment(r && r.vatType, cfg);
+    const bucketKey = `${safeCat}::${vatTreatment}`;
+    if (!catAgg.has(bucketKey)) {
+      catAgg.set(bucketKey, { categoryName: safeCat, txnCount: 0, totalAmount: 0, vatTreatment });
+    }
+    const bucket = catAgg.get(bucketKey);
+    bucket.txnCount += 1;
+    bucket.totalAmount += amt;
+
+    const absAmt = Math.abs(amt);
+    const rowTax = typeof computeRowTaxAmount === 'function' ? Number(computeRowTaxAmount(r, cfg)) || 0 : 0;
+    if (r && r.vatType === 'Standard' && amt < 0) {
+      standardRatedTotal += absAmt;
+      standardTaxAmount += rowTax;
+    } else if (r && r.vatType === 'Zero-Rated' && amt < 0) {
+      zeroRatedFuelTotal += absAmt;
+    } else if (amt < 0) {
+      nonClaimableTransfersTotal += absAmt;
+    }
+  }
+
+  const netCashflow = totalInflows - totalOutflows;
+  const computedClosing = openingBalance + netCashflow;
+  const variance = closingBalance - computedClosing;
+  const absVar = Math.abs(variance);
+  const currency = String(cfg.currency || 'ZAR').slice(0, 4);
+  const regionCode = String(cfg.code || 'ZA').slice(0, 4);
+  const zeroDecimal = ['JPY', 'KRW', 'CLP'].includes(currency);
+  const dec = zeroDecimal ? 0 : 2;
+  const reconciliationStatus = absVar < 0.015
+    ? `Balanced (${cfg.symbol}${(0).toFixed(dec)} variance)`
+    : `Variance Detected (${cfg.symbol}${absVar.toFixed(dec)})`;
+
+  const sortedCats = Array.from(catAgg.values()).sort((a, b) => Math.abs(b.totalAmount) - Math.abs(a.totalAmount));
+  let categories = sortedCats.slice(0, 17);
+  if (sortedCats.length > 17) {
+    const rest = sortedCats.slice(17);
+    categories.push({
+      categoryName: 'Other Categories (Aggregated)',
+      txnCount: rest.reduce((s, x) => s + x.txnCount, 0),
+      totalAmount: rest.reduce((s, x) => s + x.totalAmount, 0),
+      vatTreatment: 'Mixed'
+    });
+  }
+
+  return {
+    bankName: resolveSafeBankLabel(batch && batch.bank),
+    currency,
+    regionCode,
+    periodLabel: resolveSafePeriodLabel(rows, regionCode),
+    taxLabel: cfg.taxLabel || 'Standard',
+    zeroLabel: cfg.zeroLabel || 'Zero-Rated',
+    exemptLabel: cfg.exemptLabel || 'Exempt / Not Claimable',
+    isDeductibleOnly: ['US', 'HK'].includes(regionCode),
+    zeroDecimal,
+    openingBalance,
+    closingBalance,
+    variance,
+    reconciliationStatus,
+    totalInflows,
+    totalOutflows,
+    netCashflow,
+    transactionCount: rows.length,
+    isFreePreview: !appState.isPro && ((Number(batch && batch.pages) || 0) > 5 || rows.length > 10),
+    categories,
+    taxRollup: {
+      standardRatedTotal,
+      standardTaxAmount,
+      zeroRatedFuelTotal,
+      usMealsDeductible: zeroRatedFuelTotal * 0.5,
+      nonClaimableTransfersTotal
+    }
+  };
+}
+
+function serializeAggregatedSummaryForAi(dto) {
+  const dec = dto.zeroDecimal ? 0 : 2;
+  const fmtAmt = (val) => `${dto.currency} ${Number(val || 0).toFixed(dec)}`;
+  const lines = [
+    `TaxClean Aggregated Statement Summary (No Row Details)`,
+    `Bank: ${dto.bankName} | Currency: ${dto.currency} | Period: ${dto.periodLabel}`,
+    `Opening Balance: ${fmtAmt(dto.openingBalance)} | Closing Balance: ${fmtAmt(dto.closingBalance)}`,
+    `Reconciliation: ${dto.reconciliationStatus}`,
+    `Inflows: +${fmtAmt(dto.totalInflows)} | Outflows: -${fmtAmt(dto.totalOutflows)} | Net: ${fmtAmt(dto.netCashflow)} | Txns: ${dto.transactionCount}`,
+    ``,
+    `Category Totals (Aggregated):`
+  ];
+  for (const c of dto.categories) {
+    lines.push(`- ${c.categoryName} (${c.txnCount} txns, ${c.vatTreatment}): ${fmtAmt(c.totalAmount)}`);
+  }
+  lines.push(``);
+  if (dto.regionCode === 'ZA') {
+    lines.push(`SARS VAT201 Rollup (Outflows):`);
+    lines.push(`- Standard Rated (15%): ${fmtAmt(dto.taxRollup.standardRatedTotal)} (Est. VAT: ${fmtAmt(dto.taxRollup.standardTaxAmount)})`);
+    lines.push(`- Zero-Rated Fuel: ${fmtAmt(dto.taxRollup.zeroRatedFuelTotal)}`);
+    lines.push(`- Non-Claimable / Transfers / Exempt: ${fmtAmt(dto.taxRollup.nonClaimableTransfersTotal)}`);
+  } else if (dto.isDeductibleOnly) {
+    lines.push(dto.regionCode === 'US' ? `IRS Schedule C Rollup (Outflows):` : `Statutory Expense Rollup (Outflows):`);
+    lines.push(`- ${dto.taxLabel}: ${fmtAmt(dto.taxRollup.standardRatedTotal)} (Est. Deductible: ${fmtAmt(dto.taxRollup.standardTaxAmount)})`);
+    lines.push(`- ${dto.zeroLabel}: ${fmtAmt(dto.taxRollup.zeroRatedFuelTotal)}${dto.regionCode === 'US' ? ` (Est. 50% Deduction: ${fmtAmt(dto.taxRollup.usMealsDeductible)})` : ''}`);
+    lines.push(`- ${dto.exemptLabel}: ${fmtAmt(dto.taxRollup.nonClaimableTransfersTotal)}`);
+  } else {
+    lines.push(`Statutory Tax Rollup (Outflows):`);
+    lines.push(`- ${dto.taxLabel}: ${fmtAmt(dto.taxRollup.standardRatedTotal)} (Est. Tax: ${fmtAmt(dto.taxRollup.standardTaxAmount)})`);
+    lines.push(`- ${dto.zeroLabel}: ${fmtAmt(dto.taxRollup.zeroRatedFuelTotal)}`);
+    lines.push(`- ${dto.exemptLabel}: ${fmtAmt(dto.taxRollup.nonClaimableTransfersTotal)}`);
+  }
+  const previewSuffix = dto.isFreePreview
+    ? (dto.regionCode === 'ZA'
+      ? `\n\n[PREVIEW SUMMARY ONLY - Full row-level Excel, Xero & SARS VAT201 workbook requires unlock at taxcleanza.com]`
+      : `\n\n[PREVIEW SUMMARY ONLY - Full row-level Excel, Xero & Tax workbook requires unlock at taxcleanza.com]`)
+    : '';
+  const maxBodyLen = 2450 - previewSuffix.length;
+  return lines.join('\n').slice(0, maxBodyLen) + previewSuffix;
+}
+
+function copyAggregatedTotalsForAi() {
+  const batch = appState.currentBatch;
+  if (!batch || !Array.isArray(batch.rows) || batch.rows.length === 0) {
+    showToast('Load a bank statement first to copy aggregated totals.');
+    return;
+  }
+  const dto = buildAggregatedSummaryDTO(batch);
+  const summaryText = serializeAggregatedSummaryForAi(dto);
+  window.__tcLastAiSummaryText = summaryText;
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(summaryText).catch(() => {});
+  } else {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = summaryText;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch (e) {}
+  }
+
+  if (dto.isFreePreview) {
+    showToast('Copied aggregated totals only - unlock full Excel/Xero workbook', 'Unlock Full Workbook', () => openPaywallModal('Unlock Full Excel, Xero & SARS VAT201 Workbook', 'single'));
+  } else {
+    showToast('Copied aggregated category totals only (no row details) to clipboard');
+  }
+}
+
+function showPostExportConfirmBanner(fmt, exportedRows, totalRows, isTruncatedTrial) {
+  const banner = document.getElementById('postExportConfirmBanner');
+  const titleEl = document.getElementById('postExportConfirmTitle');
+  if (!banner) return;
+  if (titleEl) {
+    const fmtLabel = String(fmt || 'excel').toUpperCase();
+    titleEl.textContent = isTruncatedTrial
+      ? `Partial ${fmtLabel} trial preview exported (${exportedRows} of ${totalRows} rows):`
+      : `Balanced ${fmtLabel} export complete (${exportedRows} rows):`;
+  }
+  banner.style.display = 'flex';
+}
+
+function hidePostExportBanner() {
+  const banner = document.getElementById('postExportConfirmBanner');
+  if (banner) banner.style.display = 'none';
+}
+
 function stackNextMonthBatch() {
   const batch = appState.currentBatch;
   if (!batch) return;
@@ -8855,7 +9186,7 @@ function renderLiveVat201Boxes() {
   if (regCfg.code === 'US') {
     const netProfit = stdSales - inVat;
     const contractorLabel = maxContractor1099 >= necThreshold
-      ? `⚠️ Payee ≥ $${necThreshold.toLocaleString('en-US')} Threshold (${stmtYear <= 2025 ? '2025 $600 Limit' : '2026 OBBBA'} — Collect W-9 / Form 1099-NEC)`
+      ? `⚠️ Payee ≥ $${necThreshold.toLocaleString('en-US')} Threshold (${stmtYear <= 2025 ? `Tax Year ${stmtYear} Prior-Law Limit` : '2026 OBBBA'} — Collect W-9 / Form 1099-NEC)`
       : `Per-Payee ACH/Check/Wire Contractors ($${necThreshold.toLocaleString('en-US')} Threshold · Corps Exempt exc. Attorneys §6045(f)${tpsoExcludedTotal > 0 ? ` · ${fmtZAR(tpsoExcludedTotal)} Card/TPSO Excluded` : ''})`;
     const kAlertCard = merchantNetPayoutCount > 0 ? `
       <div class="vat-box" style="grid-column: 1 / -1; background:#fffbeb; border:1px solid #fde68a">
@@ -8880,7 +9211,7 @@ function renderLiveVat201Boxes() {
         <div class="vb-val" style="color:var(--emerald-600)">${fmtZAR(zeroPurch * 0.5)}</div>
       </div>
       <div class="vat-box">
-        <div class="vb-code">Lines 11 &amp; 17 · 1099-NEC Tracker (${stmtYear <= 2025 ? 'IRS $600' : 'OBBBA $2,000'})</div>
+        <div class="vb-code">Lines 11 &amp; 17 · 1099-NEC Tracker (${stmtYear <= 2025 ? `IRS ${stmtYear} $${necThreshold.toLocaleString('en-US')}` : 'OBBBA $2,000'})</div>
         <div class="vb-label">${contractorLabel}</div>
         <div class="vb-val">${fmtZAR(contractor1099)}</div>
       </div>
@@ -10564,7 +10895,7 @@ const PROGRAMMATIC_SEO_ROUTES = Object.freeze({
     desc: 'Generate an IRS Form 1040 Schedule C expense ledger & 1099-NEC tracker from any US bank or credit card PDF statement in your browser.',
     h1Prefix: 'Generate Your IRS Schedule C Ledger from ',
     h1Highlight: 'Any US Bank Statement PDF',
-    sub: 'Maps US bank & credit card rows to IRS Schedule C lines — separating 100% write-offs, 50% deductible meals, and ≥ $600 1099-NEC contractors.',
+    sub: 'Maps US bank & credit card rows to IRS Schedule C lines — separating 100% write-offs, 50% deductible meals, and ≥ $2,000 (2026 OBBBA) 1099-NEC contractors.',
     format: 'vat201',
     sample: 'us_chase',
     region: 'US'
@@ -10714,7 +11045,7 @@ const PROGRAMMATIC_SEO_ROUTES = Object.freeze({
     desc: 'Convert Mercury, Relay Financial, Brex, Ramp & US Bank PDF statements into balanced QuickBooks Online, Xero, CSV & Excel ledgers locally in your browser.',
     h1Prefix: 'Convert Mercury, Relay, Brex & US Bank PDFs to ',
     h1Highlight: 'QuickBooks, Xero & Reconciled Excel',
-    sub: 'Built for US startup treasury and commercial checking statements — reconciles USD balances and flags ≥ $600 1099-NEC contractor payments automatically.',
+    sub: 'Built for US startup treasury and commercial checking statements — reconciles USD balances and flags ≥ $2,000 (2026 OBBBA) 1099-NEC contractor payments automatically.',
     format: 'excel',
     sample: 'us_chase',
     region: 'US'
@@ -11868,7 +12199,7 @@ function setGlobalRegion(regionCode, showToastMsg = false) {
   const trustVar = document.getElementById('trustVarianceText');
   if (trustVar) trustVar.textContent = `Reconciled to ${fmtZAR(0)} variance`;
   const trustFree = document.getElementById('trustFreeText');
-  if (trustFree) trustFree.textContent = `No sign-up · 2 free conversions (5p / 10 rows) · Unlock from ${fmtZAR(cfg.prices.single || 49)}`;
+  if (trustFree) trustFree.textContent = `No sign-up · Try 2 statements free (up to 5p each) · Unlock from ${fmtZAR(cfg.prices.single || 49)}`;
   const ocrVar = document.getElementById('ocrVarianceBadge');
   if (ocrVar) ocrVar.textContent = `Balanced (${fmtZAR(0)} variance)`;
   const bankStrip = document.getElementById('bankQuickStrip');
@@ -12115,7 +12446,7 @@ const GLOBAL_I18N_DICTIONARY = ({
     sub: 'Drop a digital or scanned PDF statement. Every row is checked against the bank\'s running balance, split for 15% SARS VAT (with 0% diesel separated), and formatted for your cashbook.',
     trustPrivacy: 'Processed in your browser (optional Cloud AI only if you approve)',
     trustVariance: 'Reconciled to 0.00 variance',
-    trustFree: '2 free conversions (up to 5 pages, 10 rows/export)',
+    trustFree: 'Try 2 statements free (up to 5 pages each)',
     dropTitle: 'Select PDF statement',
     dropSub: 'Drag & drop a PDF or receipt image here, or press Ctrl+V to paste statement lines',
     btnChoosePdf: 'Select PDF statement',
