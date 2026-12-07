@@ -1,5 +1,7 @@
 # TaxClean ZA — South African Bank Statement OCR & Accounting Automation Suite
 
+![TaxClean ZA Preview](website/og-image.png)
+
 **Live Platform:** [https://taxcleanza.com](https://taxcleanza.com) · **Desktop App:** Windows MSIX & macOS Build
 
 TaxClean ZA is a desktop and web accounting automation suite tailored for South African bookkeepers, SMEs, and tax practitioners. It extracts structured transactions from PDF and scanned bank statements using local high-speed OCR, validates bank formats across major South African banks, and exports SARS-compliant schedules alongside ready-to-import formats for Sage Pastel, Xero, and QuickBooks.
